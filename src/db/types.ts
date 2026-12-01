@@ -38,6 +38,33 @@ export interface PracticeLog {
   assignmentId?: string;
 }
 
+/** A comment under a practice session: a teacher's feedback, or the student's reply. */
+export interface PracticeComment {
+  id: string;
+  /** Whose session it's on. */
+  practiceOwnerId: string;
+  practiceId: string;
+  /** Null once the account that wrote it is deleted. */
+  authorId: string | null;
+  /** As it was when the comment was written. */
+  authorName: string;
+  byTeacher: boolean;
+  body: string;
+  /** The line of the session's notes it's about, if any. */
+  quote: string | null;
+  /** When the session's owner read it: null until then, and always for their own comments. */
+  seenAt: number | null;
+  createdAt: number;
+}
+
+/** A teacher marked a session as looked at, without commenting. */
+export interface PracticeReview {
+  practiceOwnerId: string;
+  practiceId: string;
+  reviewedBy: string | null;
+  reviewedAt: number;
+}
+
 /** A copy of a word from the teacher's or a student's bank, made when the assignment was saved. */
 export type AssignmentWord = Pick<PracticeWord, 'id' | 'word' | 'reading' | 'meaning'>;
 

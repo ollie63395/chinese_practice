@@ -3,6 +3,7 @@ import { countTags } from '../lib/tags';
 import { fetchAssignmentAttempts, fetchAssignments } from './assignments';
 import { useAccount } from './auth';
 import { fetchClasses } from './classes';
+import { fetchComments, fetchFeedbackQueue, fetchReviews } from './feedback';
 import { fetchPractice, fetchPractices } from './practices';
 import { fetchAccountSummaries, fetchProfile } from './profiles';
 import { useQuery } from './store';
@@ -51,6 +52,30 @@ export function useAssignmentAttempts() {
 /** Every class for a teacher (archived ones too); for a student, the classes they're in. By name. */
 export function useClasses() {
   return useQuery('classes', fetchClasses);
+}
+
+/** The comments on an account's sessions (the signed-in one's by default), oldest first. */
+export function useComments(ownerId?: string) {
+  const owner = useOwner(ownerId);
+  return useQuery(`${owner}/comments`, () => fetchComments(owner));
+}
+
+/** Teachers only: an account's sessions marked as looked at. `null` key skips loading (for students). */
+export function useReviews(ownerId: string | null) {
+  return useQuery(ownerId === null ? null : `${ownerId}/reviews`, () => fetchReviews(ownerId ?? ''));
+}
+
+/** How far back the teacher's list of sessions waiting for feedback looks. */
+export const FEEDBACK_DAYS = 30;
+
+/**
+ * Teachers only: recent sessions with their comments and reviews, to find those waiting for
+ * feedback. `null` skips loading (for students).
+ */
+export function useFeedbackQueue(enabled = true) {
+  return useQuery(enabled ? 'feedback-queue' : null, () =>
+    fetchFeedbackQueue(Date.now() - FEEDBACK_DAYS * 24 * 60 * 60 * 1000),
+  );
 }
 
 /**

@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { PracticeComment } from '../db/types';
+import { commentsByPractice, feedbackCounts, needsFeedback, noteLines, quoteCounts, unreadFor } from './feedback';
+
+let next = 0;
+
+function comment(extra: Partial<PracticeComment> = {}): PracticeComment {
+  return {
+    id: `c${next++}`,
+    practiceOwnerId: 'an',
+    practiceId: 'p1',
+    authorId: 'co',
+    authorName: 'Cô Lan',
+    byTeacher: true,
+    body: 'Tốt lắm!',
+    quote: null,
+    seenAt: null,
+    createdAt: 1000,
+    ...extra,
+  };
+}
+
+const reply = (extra: Partial<PracticeComment> = {}) =>
+  comment({ authorId: 'an', authorName: 'An', byTeacher: false, body: 'Em cảm ơn cô', ...extra });
+
+describe('noteLines', () => {
+  it('splits notes into trimmed lines, leaving out the empty ones', () => {
+    expect(noteLines('  我去学校。\r\n\n  Hôm qua \n\t\n')).toEqual(['我去学校。', 'Hôm qua']);
+    expect(noteLines('')).toEqual([]);
+  });
+});
+
+describe('commentsByPractice', () => {
+  it('groups comments by session, oldest first, keeping accounts apart', () => {
+    const later = comment({ createdAt: 2000 });
+    const earlier = comment({ createdAt: 1000 });
+    const otherAccount = comment({ practiceOwnerId: 'binh' });
+    const groups = commentsByPractice([later, otherAccount, earlier]);
+    expect(groups.get('an/p1')).toEqual([earlier, later]);
+    expect(groups.get('binh/p1')).toEqual([otherAccount]);
+  });
+});
+
+describe('unreadFor', () => {
+  it('is what others wrote on my sessions that I haven’t read', () => {
+    const unread = comment();
+    const read = comment({ seenAt: 2000 });
+    const mine = reply();
+    const onSomeoneElses = comment({ practiceOwnerId: 'binh' });
+    expect(unreadFor([unread, read, mine, onSomeoneElses], 'an')).toEqual([unread]);
+  });
+});
+
+describe('feedbackCounts', () => {
+  it('counts comments per session, and the owner’s unread ones', () => {
+    const counts = feedbackCounts([comment(), comment({ seenAt: 1 }), reply(), comment({ practiceId: 'p2' })], 'an');
+    expect(counts.get('p1')).toEqual({ count: 3, unread: 1 });
+    expect(counts.get('p2')).toEqual({ count: 1, unread: 1 });
+  });
+
+  it('has nothing unread for a teacher looking at a student’s sessions', () => {
+    expect(feedbackCounts([comment(), reply()], 'co').get('p1')).toEqual({ count: 2, unread: 0 });
+  });
+});
+
+describe('quoteCounts', () => {
+  it('counts the comments on each quoted line', () => {
+    const counts = quoteCounts([comment({ quote: 'A' }), reply({ quote: 'A' }), comment({ quote: 'B' }), comment()]);
+    expect([...counts]).toEqual([
+      ['A', 2],
+      ['B', 1],
+    ]);
+  });
+});
+
+describe('needsFeedback', () => {
+  const withNotes = { ownerId: 'an', notes: 'Hôm qua tôi đi học.' };
+  const noNotes = { ownerId: 'an', notes: '  ' };
+
+  it('waits for a teacher when there are notes and no response yet', () => {
+    expect(needsFeedback(withNotes, [], undefined)).toBe(true);
+  });
+
+  it('has nothing to respond to without notes or anything the student wrote', () => {
+    expect(needsFeedback(noNotes, [], undefined)).toBe(false);
+  });
+
+  it('waits for a teacher when the student asks something, even without notes', () => {
+    expect(needsFeedback(noNotes, [reply()], undefined)).toBe(true);
+  });
+
+  it('is done once a teacher comments or marks it looked at', () => {
+    expect(needsFeedback(withNotes, [comment()], undefined)).toBe(false);
+    expect(needsFeedback(withNotes, [], { reviewedAt: 1000 })).toBe(false);
+  });
+
+  it('waits again when the student replies after the teacher', () => {
+    const thread = [comment({ createdAt: 1000 }), reply({ createdAt: 2000 })];
+    expect(needsFeedback(withNotes, thread, undefined)).toBe(true);
+    expect(needsFeedback(withNotes, thread, { reviewedAt: 3000 })).toBe(false);
+    expect(needsFeedback(withNotes, [...thread, comment({ createdAt: 3000 })], undefined)).toBe(false);
+  });
+
+  it('doesn’t count what another teacher wrote as the student', () => {
+    const otherTeacher = comment({ authorId: 'thay', createdAt: 2000 });
+    expect(needsFeedback(noNotes, [otherTeacher], undefined)).toBe(false);
+  });
+});

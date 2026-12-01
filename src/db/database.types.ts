@@ -198,6 +198,112 @@ export type Database = {
         };
         Relationships: [];
       };
+      practice_comments: {
+        Row: {
+          author_id: string | null;
+          author_name: string;
+          body: string;
+          by_teacher: boolean;
+          created_at: string;
+          id: string;
+          practice_id: string;
+          practice_owner_id: string;
+          quote: string | null;
+          seen_at: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id?: string | null;
+          author_name?: string;
+          body: string;
+          by_teacher?: boolean;
+          created_at?: string;
+          id?: string;
+          practice_id: string;
+          practice_owner_id: string;
+          quote?: string | null;
+          seen_at?: string | null;
+        };
+        Update: {
+          author_id?: string | null;
+          author_name?: string;
+          body?: string;
+          by_teacher?: boolean;
+          created_at?: string;
+          id?: string;
+          practice_id?: string;
+          practice_owner_id?: string;
+          quote?: string | null;
+          seen_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "practice_comments_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "account_summaries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "practice_comments_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "practice_comments_practice_owner_id_practice_id_fkey";
+            columns: ["practice_owner_id", "practice_id"];
+            isOneToOne: false;
+            referencedRelation: "practices";
+            referencedColumns: ["owner_id", "id"];
+          },
+        ];
+      };
+      practice_reviews: {
+        Row: {
+          practice_id: string;
+          practice_owner_id: string;
+          reviewed_at: string;
+          reviewed_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          practice_id: string;
+          practice_owner_id: string;
+          reviewed_at?: string;
+          reviewed_by?: string | null;
+        };
+        Update: {
+          practice_id?: string;
+          practice_owner_id?: string;
+          reviewed_at?: string;
+          reviewed_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "practice_reviews_practice_owner_id_practice_id_fkey";
+            columns: ["practice_owner_id", "practice_id"];
+            isOneToOne: true;
+            referencedRelation: "practices";
+            referencedColumns: ["owner_id", "id"];
+          },
+          {
+            foreignKeyName: "practice_reviews_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "account_summaries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "practice_reviews_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       practices: {
         Row: {
           assignment_id: string | null;
@@ -395,6 +501,7 @@ export type Database = {
       is_assigned: { Args: { assignment: string }; Returns: boolean };
       is_class_member: { Args: { in_class: string }; Returns: boolean };
       is_teacher: { Args: Record<PropertyKey, never>; Returns: boolean };
+      mark_comments_seen: { Args: { practice: string }; Returns: undefined };
       reset_student_password: {
         Args: { new_password: string; target: string };
         Returns: undefined;

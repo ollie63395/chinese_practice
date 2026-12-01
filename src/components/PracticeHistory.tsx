@@ -1,6 +1,7 @@
-import { ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronRight, MessageSquare, Trash2 } from 'lucide-react';
 import { Link } from 'react-router';
 import type { PracticeLog } from '../db/types';
+import type { FeedbackCount } from '../lib/feedback';
 import { formatClock, formatDay, formatTime, startOfDay } from '../lib/time';
 import { buttonClass } from './ui';
 
@@ -21,10 +22,12 @@ interface PracticeHistoryProps {
   linkTo: (log: PracticeLog) => string;
   /** Left out where sessions can only be looked at (a teacher viewing a student). */
   onDelete?: (log: PracticeLog) => void;
+  /** How many comments each session has (by its id), and how many are unread. */
+  feedback?: ReadonlyMap<string, FeedbackCount>;
 }
 
 /** Practice sessions, newest first, grouped by day. */
-export function PracticeHistory({ practices, linkTo, onDelete }: PracticeHistoryProps) {
+export function PracticeHistory({ practices, linkTo, onDelete, feedback }: PracticeHistoryProps) {
   return (
     <div className="space-y-8">
       {groupByDay(practices).map((group) => (
@@ -32,7 +35,13 @@ export function PracticeHistory({ practices, linkTo, onDelete }: PracticeHistory
           <h2 className="mb-2 text-sm font-semibold text-muted">{formatDay(group.day)}</h2>
           <ul className="space-y-2">
             {group.logs.map((log) => (
-              <HistoryRow key={log.id} log={log} to={linkTo(log)} onDelete={onDelete && (() => onDelete(log))} />
+              <HistoryRow
+                key={log.id}
+                log={log}
+                to={linkTo(log)}
+                onDelete={onDelete && (() => onDelete(log))}
+                feedback={feedback?.get(log.id)}
+              />
             ))}
           </ul>
         </section>
@@ -41,7 +50,14 @@ export function PracticeHistory({ practices, linkTo, onDelete }: PracticeHistory
   );
 }
 
-function HistoryRow({ log, to, onDelete }: { log: PracticeLog; to: string; onDelete?: () => void }) {
+interface HistoryRowProps {
+  log: PracticeLog;
+  to: string;
+  onDelete?: () => void;
+  feedback?: FeedbackCount;
+}
+
+function HistoryRow({ log, to, onDelete, feedback }: HistoryRowProps) {
   const shown = log.words.slice(0, 6);
   const usedCount = log.words.filter((w) => w.used).length;
   return (
@@ -59,6 +75,18 @@ function HistoryRow({ log, to, onDelete }: { log: PracticeLog; to: string; onDel
             · {log.words.length} từ
             {usedCount > 0 && `, đã dùng ${usedCount}`}
           </span>
+          {feedback && feedback.count > 0 && (
+            <span
+              className={
+                feedback.unread > 0
+                  ? 'inline-flex items-center gap-1 rounded-full bg-accent px-2 py-px text-xs font-semibold text-on-accent'
+                  : 'inline-flex items-center gap-1 text-muted'
+              }
+            >
+              <MessageSquare className="size-3.5" aria-hidden />
+              {feedback.unread > 0 ? `${feedback.unread} nhận xét mới` : `${feedback.count} nhận xét`}
+            </span>
+          )}
         </Link>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {shown.map((word) => (

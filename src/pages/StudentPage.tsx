@@ -25,6 +25,7 @@ import {
   useAssignmentAttempts,
   useAssignments,
   useClasses,
+  useComments,
   usePractices,
   useTagCounts,
   useWords,
@@ -34,6 +35,7 @@ import type { AccountSummary } from '../db/types';
 import { loginLabel, MIN_PASSWORD_LENGTH } from '../lib/accounts';
 import { studentProgress } from '../lib/assignments';
 import { activeClasses, classesOf } from '../lib/classes';
+import { feedbackCounts } from '../lib/feedback';
 import { cn } from '../lib/cn';
 import { useDocumentTitle } from '../lib/hooks';
 import { formatDuration } from '../lib/time';
@@ -73,6 +75,7 @@ function StudentDetails({ account }: { account: AccountSummary }) {
   const me = useAccount().id;
   const words = useWords(account.id);
   const practices = usePractices(account.id);
+  const comments = useComments(account.id);
   const tags = useTagCounts(words);
   const assignments = useAssignments();
   const attempts = useAssignmentAttempts();
@@ -163,7 +166,11 @@ function StudentDetails({ account }: { account: AccountSummary }) {
           {account.displayName} chưa hoàn thành buổi luyện nói nào.
         </EmptyState>
       ) : (
-        <PracticeHistory practices={practices} linkTo={(log) => `/students/${account.id}/history/${log.id}`} />
+        <PracticeHistory
+          practices={practices}
+          linkTo={(log) => `/students/${account.id}/history/${log.id}`}
+          feedback={comments && feedbackCounts(comments, me)}
+        />
       )}
     </>
   );

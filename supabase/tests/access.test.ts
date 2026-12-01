@@ -380,6 +380,91 @@ describe('classes', () => {
   });
 });
 
+describe('feedback on sessions', () => {
+  // An's session from the start, with a note to comment on.
+  const onAn = { practice_owner_id: '', practice_id: 'p-a1' };
+  let teacherComment: string;
+
+  beforeAll(() => {
+    onAn.practice_owner_id = an.id;
+  });
+
+  it('is written by the session’s owner and teachers, under their own names', async () => {
+    const fromTeacher = await co.client
+      .from('practice_comments')
+      .insert({ ...onAn, body: 'Câu này thiếu 了.', quote: '我去学校' })
+      .select('*')
+      .single();
+    expect(fromTeacher.error).toBeNull();
+    expect(fromTeacher.data).toMatchObject({ author_id: co.id, author_name: 'Cô Lan', by_teacher: true, seen_at: null });
+    teacherComment = fromTeacher.data!.id;
+
+    const reply = await an.client.from('practice_comments').insert({ ...onAn, body: 'Em cảm ơn cô' }).select('author_id, by_teacher').single();
+    expect(reply.data).toEqual({ author_id: an.id, by_teacher: false });
+
+    const otherStudent = await binh.client.from('practice_comments').insert({ ...onAn, body: 'Chào An' });
+    expect(otherStudent.error?.code).toBe('42501');
+  });
+
+  it('can’t claim to be from someone else', async () => {
+    const faked = await an.client.from('practice_comments').insert({ ...onAn, body: 'Giỏi lắm', by_teacher: true, author_name: 'Cô Lan' });
+    expect(faked.error?.code).toBe('42501');
+    const asSomeoneElse = await an.client.from('practice_comments').insert({ ...onAn, body: 'Giỏi lắm', author_id: co.id });
+    expect(asSomeoneElse.error?.code).toBe('42501');
+  });
+
+  it('is read only by the session’s owner and teachers', async () => {
+    expect((await binh.client.from('practice_comments').select('id')).data).toEqual([]);
+    expect((await an.client.from('practice_comments').select('id').eq('practice_id', 'p-a1')).data).toHaveLength(2);
+    expect((await co.client.from('practice_comments').select('id').eq('practice_owner_id', an.id)).data).toHaveLength(2);
+  });
+
+  it('can’t be changed, and is deleted only by its author', async () => {
+    const edit = await an.client.from('practice_comments').update({ body: 'Giỏi lắm' }).eq('id', teacherComment);
+    expect(edit.error?.code).toBe('42501');
+    expect((await an.client.from('practice_comments').delete().eq('id', teacherComment).select()).data).toEqual([]);
+    const own = await co.client.from('practice_comments').insert({ ...onAn, body: 'Viết nhầm' }).select('id').single();
+    expect((await co.client.from('practice_comments').delete().eq('id', own.data!.id).select('id')).data).toHaveLength(1);
+  });
+
+  it('is marked read only by the session’s owner, and only what others wrote', async () => {
+    const seen = async () =>
+      (await admin.from('practice_comments').select('by_teacher, seen_at').eq('practice_owner_id', an.id).eq('practice_id', 'p-a1')).data ?? [];
+
+    // Binh has no session by that id, so nothing of An's changes.
+    expect((await binh.client.rpc('mark_comments_seen', { practice: 'p-a1' })).error).toBeNull();
+    expect((await seen()).every((c) => c.seen_at === null)).toBe(true);
+
+    expect((await an.client.rpc('mark_comments_seen', { practice: 'p-a1' })).error).toBeNull();
+    const after = await seen();
+    expect(after.find((c) => c.by_teacher)?.seen_at).not.toBeNull();
+    expect(after.find((c) => !c.by_teacher)?.seen_at).toBeNull();
+  });
+
+  it('is marked looked at only by teachers, as themselves', async () => {
+    const review = { ...onAn, reviewed_at: new Date().toISOString() };
+    const byStudent = await an.client.from('practice_reviews').insert({ ...review, reviewed_by: an.id });
+    expect(byStudent.error?.code).toBe('42501');
+
+    const upsert = (client: SupabaseClient, reviewed_by: string) =>
+      client.from('practice_reviews').upsert({ ...review, reviewed_by }, { onConflict: 'practice_owner_id,practice_id' });
+    expect((await upsert(co.client, co.id)).error).toBeNull();
+    expect((await upsert(co.client, co.id)).error).toBeNull();
+    expect((await upsert(co.client, binh.id)).error?.code).toBe('42501');
+
+    expect((await an.client.from('practice_reviews').select('*')).data).toEqual([]);
+    expect((await co.client.from('practice_reviews').select('reviewed_by').eq('practice_owner_id', an.id)).data).toEqual([
+      { reviewed_by: co.id },
+    ]);
+  });
+
+  it('goes with its session', async () => {
+    expect((await an.client.from('practices').delete().eq('id', 'p-a1').select('id')).data).toHaveLength(1);
+    expect((await admin.from('practice_comments').select('id').eq('practice_owner_id', an.id).eq('practice_id', 'p-a1')).data).toEqual([]);
+    expect((await admin.from('practice_reviews').select('practice_id').eq('practice_owner_id', an.id)).data).toEqual([]);
+  });
+});
+
 describe('pictures', () => {
   const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
 
@@ -414,6 +499,8 @@ describe('without signing in', () => {
       'class_members',
       'assignment_classes',
       'assignment_recipients',
+      'practice_comments',
+      'practice_reviews',
     ]) {
       const { data } = await anonymous.from(table).select('*');
       expect(data ?? []).toEqual([]);

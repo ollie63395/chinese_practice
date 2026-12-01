@@ -14,8 +14,9 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { AccountContext, signOut, useSession, type Account } from '../db/auth';
-import { useProfile } from '../db/hooks';
+import { useComments, useProfile } from '../db/hooks';
 import { cn } from '../lib/cn';
+import { unreadFor } from '../lib/feedback';
 import { isConfigured, takePasswordResetPending } from '../lib/supabase';
 import { SetPasswordScreen } from '../pages/AccountPage';
 import { AuthPage } from '../pages/AuthPage';
@@ -157,9 +158,23 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
+/** A dot after a menu item with something new behind it, and the same said for screen readers. */
+function NewDot({ label }: { label: string }) {
+  return (
+    <>
+      <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-accent ring-2 ring-card" />
+      <span className="sr-only"> ({label})</span>
+    </>
+  );
+}
+
 function AppFrame({ account }: { account: Account }) {
   const { pathname } = useLocation();
   const nav = account.isTeacher ? [...NAV, ASSIGNMENTS, STUDENTS] : [...NAV, ASSIGNMENTS];
+  // Comments on their own sessions they haven't read yet, shown on the history item.
+  const comments = useComments(account.id);
+  const alerts = new Map<string, string>();
+  if (comments && unreadFor(comments, account.id).length > 0) alerts.set('/history', 'có nhận xét mới');
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -175,11 +190,12 @@ function AppFrame({ account }: { account: Account }) {
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition lg:px-3',
+                    'relative rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition lg:px-3',
                     active ? 'bg-card text-ink shadow-xs ring-1 ring-line' : 'text-muted hover:text-ink',
                   )}
                 >
                   {item.label}
+                  {alerts.has(item.to) && <NewDot label={alerts.get(item.to) ?? ''} />}
                 </Link>
               );
             })}
@@ -236,12 +252,12 @@ function AppFrame({ account }: { account: Account }) {
         <Outlet />
       </main>
 
-      <MobileNav pathname={pathname} />
+      <MobileNav pathname={pathname} alerts={alerts} />
     </div>
   );
 }
 
-function MobileNav({ pathname }: { pathname: string }) {
+function MobileNav({ pathname, alerts }: { pathname: string; alerts: ReadonlyMap<string, string> }) {
   const tab = (item: NavItem) => {
     const active = item.isActive(pathname);
     const Icon = item.icon;
@@ -255,8 +271,12 @@ function MobileNav({ pathname }: { pathname: string }) {
           active ? 'text-accent-ink' : 'text-muted',
         )}
       >
-        <Icon className="size-5" strokeWidth={active ? 2.4 : 2} />
+        <span className="relative px-1">
+          <Icon className="size-5" strokeWidth={active ? 2.4 : 2} />
+          {alerts.has(item.to) && <span aria-hidden className="absolute -top-0.5 right-0 size-2 rounded-full bg-accent ring-2 ring-card" />}
+        </span>
         {item.label}
+        {alerts.has(item.to) && <span className="sr-only"> ({alerts.get(item.to)})</span>}
       </Link>
     );
   };
