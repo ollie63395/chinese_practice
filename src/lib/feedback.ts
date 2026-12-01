@@ -75,3 +75,35 @@ export function needsFeedback(
   if (lastTeacher === -Infinity) return true;
   return fromStudent.some((c) => c.createdAt > lastTeacher);
 }
+
+/** A session waiting for a teacher's feedback, with the comments under it. */
+export interface WaitingSession<P> {
+  practice: P;
+  comments: PracticeComment[];
+  /** When the student last did something there: finished the session, or wrote under it. */
+  lastActivity: number;
+}
+
+/**
+ * The sessions waiting for a teacher's feedback (see `needsFeedback`), the latest activity first.
+ * Teachers' own sessions are left out.
+ */
+export function waitingForFeedback<P extends { ownerId: string; id: string; notes: string; endedAt: number }>(
+  practices: readonly P[],
+  comments: readonly PracticeComment[],
+  reviews: readonly PracticeReview[],
+  teacherIds: ReadonlySet<string>,
+): WaitingSession<P>[] {
+  const byPractice = commentsByPractice(comments);
+  const reviewed = new Map(reviews.map((r) => [practiceKey(r.practiceOwnerId, r.practiceId), r]));
+  const waiting: WaitingSession<P>[] = [];
+  for (const practice of practices) {
+    if (teacherIds.has(practice.ownerId)) continue;
+    const key = practiceKey(practice.ownerId, practice.id);
+    const own = byPractice.get(key) ?? [];
+    if (!needsFeedback(practice, own, reviewed.get(key))) continue;
+    const fromStudent = own.filter((c) => c.authorId === practice.ownerId && !c.byTeacher).map((c) => c.createdAt);
+    waiting.push({ practice, comments: own, lastActivity: Math.max(practice.endedAt, ...fromStudent) });
+  }
+  return waiting.sort((a, b) => b.lastActivity - a.lastActivity);
+}

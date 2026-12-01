@@ -14,7 +14,7 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { AccountContext, signOut, useSession, type Account } from '../db/auth';
-import { useComments, useProfile } from '../db/hooks';
+import { useComments, useFeedbackWaiting, useProfile } from '../db/hooks';
 import { cn } from '../lib/cn';
 import { unreadFor } from '../lib/feedback';
 import { isConfigured, takePasswordResetPending } from '../lib/supabase';
@@ -50,12 +50,12 @@ const ASSIGNMENTS: NavItem = {
   isActive: (p) => p.startsWith('/assignments'),
 };
 
-// Classes (and later, feedback) are reached from the students' pages, so they share its place in the menu.
+// Classes and feedback are reached from the students' pages, so they share its place in the menu.
 const STUDENTS: NavItem = {
   to: '/students',
   label: 'Học viên',
   icon: Users,
-  isActive: (p) => p.startsWith('/students') || p.startsWith('/classes'),
+  isActive: (p) => p.startsWith('/students') || p.startsWith('/classes') || p.startsWith('/feedback'),
 };
 
 export function Layout() {
@@ -158,13 +158,27 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-/** A dot after a menu item with something new behind it, and the same said for screen readers. */
-function NewDot({ label }: { label: string }) {
+/** A dot on a menu item with something new behind it. */
+function NewDot({ className }: { className: string }) {
+  return <span aria-hidden className={cn('absolute size-2 rounded-full bg-accent ring-2 ring-card', className)} />;
+}
+
+/**
+ * The id of what's new behind a menu item, said to screen readers as the item's description
+ * (aria-describedby) so its name stays the same.
+ */
+const alertId = (to: string) => `alert${to.replaceAll('/', '-')}`;
+
+/** The descriptions for the menu items with something new, out of sight. */
+function Alerts({ alerts }: { alerts: ReadonlyMap<string, string> }) {
   return (
-    <>
-      <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-accent ring-2 ring-card" />
-      <span className="sr-only"> ({label})</span>
-    </>
+    <div hidden>
+      {[...alerts].map(([to, label]) => (
+        <span key={to} id={alertId(to)}>
+          {label}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -173,8 +187,11 @@ function AppFrame({ account }: { account: Account }) {
   const nav = account.isTeacher ? [...NAV, ASSIGNMENTS, STUDENTS] : [...NAV, ASSIGNMENTS];
   // Comments on their own sessions they haven't read yet, shown on the history item.
   const comments = useComments(account.id);
+  // For teachers, students' sessions waiting for feedback, shown on the students item.
+  const waiting = useFeedbackWaiting(account.isTeacher);
   const alerts = new Map<string, string>();
   if (comments && unreadFor(comments, account.id).length > 0) alerts.set('/history', 'có nhận xét mới');
+  if (waiting && waiting.length > 0) alerts.set('/students', `${waiting.length} buổi cần nhận xét`);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -189,13 +206,14 @@ function AppFrame({ account }: { account: Account }) {
                   key={item.to}
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
+                  aria-describedby={alerts.has(item.to) ? alertId(item.to) : undefined}
                   className={cn(
                     'relative rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition lg:px-3',
                     active ? 'bg-card text-ink shadow-xs ring-1 ring-line' : 'text-muted hover:text-ink',
                   )}
                 >
                   {item.label}
-                  {alerts.has(item.to) && <NewDot label={alerts.get(item.to) ?? ''} />}
+                  {alerts.has(item.to) && <NewDot className="top-1 right-1" />}
                 </Link>
               );
             })}
@@ -217,9 +235,11 @@ function AppFrame({ account }: { account: Account }) {
                 title="Học viên"
                 aria-label="Học viên"
                 aria-current={STUDENTS.isActive(pathname) ? 'page' : undefined}
-                className={buttonClass('ghost', 'icon', 'md:hidden')}
+                aria-describedby={alerts.has('/students') ? alertId('/students') : undefined}
+                className={buttonClass('ghost', 'icon', 'relative md:hidden')}
               >
                 <Users />
+                {alerts.has('/students') && <NewDot className="top-1.5 right-1.5" />}
               </Link>
             )}
             <Link
@@ -253,6 +273,7 @@ function AppFrame({ account }: { account: Account }) {
       </main>
 
       <MobileNav pathname={pathname} alerts={alerts} />
+      <Alerts alerts={alerts} />
     </div>
   );
 }
@@ -266,6 +287,7 @@ function MobileNav({ pathname, alerts }: { pathname: string; alerts: ReadonlyMap
         key={item.to}
         to={item.to}
         aria-current={active ? 'page' : undefined}
+        aria-describedby={alerts.has(item.to) ? alertId(item.to) : undefined}
         className={cn(
           'flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition',
           active ? 'text-accent-ink' : 'text-muted',
@@ -273,10 +295,9 @@ function MobileNav({ pathname, alerts }: { pathname: string; alerts: ReadonlyMap
       >
         <span className="relative px-1">
           <Icon className="size-5" strokeWidth={active ? 2.4 : 2} />
-          {alerts.has(item.to) && <span aria-hidden className="absolute -top-0.5 right-0 size-2 rounded-full bg-accent ring-2 ring-card" />}
+          {alerts.has(item.to) && <NewDot className="-top-0.5 right-0" />}
         </span>
         {item.label}
-        {alerts.has(item.to) && <span className="sr-only"> ({alerts.get(item.to)})</span>}
       </Link>
     );
   };

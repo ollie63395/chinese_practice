@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PracticeComment } from '../db/types';
-import { commentsByPractice, feedbackCounts, needsFeedback, noteLines, quoteCounts, unreadFor } from './feedback';
+import { commentsByPractice, feedbackCounts, needsFeedback, noteLines, quoteCounts, unreadFor, waitingForFeedback } from './feedback';
 
 let next = 0;
 
@@ -104,5 +104,28 @@ describe('needsFeedback', () => {
   it('doesn’t count what another teacher wrote as the student', () => {
     const otherTeacher = comment({ authorId: 'thay', createdAt: 2000 });
     expect(needsFeedback(noNotes, [otherTeacher], undefined)).toBe(false);
+  });
+});
+
+describe('waitingForFeedback', () => {
+  const session = (ownerId: string, id: string, endedAt: number, notes = 'Ghi chú') => ({ ownerId, id, endedAt, notes });
+
+  it('lists students’ sessions nobody has responded to, the latest activity first', () => {
+    const old = session('an', 'p1', 1000);
+    const recent = session('binh', 'p1', 2000);
+    const answered = session('an', 'p2', 3000);
+    const looked = session('an', 'p3', 4000);
+    const empty = session('an', 'p4', 5000, '');
+    const teachers = session('co', 'p1', 6000);
+    // An asked something under their old session, after Binh's.
+    const question = reply({ practiceId: 'p1', createdAt: 2500 });
+    const waiting = waitingForFeedback(
+      [old, recent, answered, looked, empty, teachers],
+      [question, comment({ practiceId: 'p2' })],
+      [{ practiceOwnerId: 'an', practiceId: 'p3', reviewedBy: 'co', reviewedAt: 4500 }],
+      new Set(['co']),
+    );
+    expect(waiting.map((w) => w.practice)).toEqual([old, recent]);
+    expect(waiting[0]).toMatchObject({ comments: [question], lastActivity: 2500 });
   });
 });

@@ -1,5 +1,6 @@
-import { School, Users, type LucideIcon } from 'lucide-react';
+import { MessageSquare, School, Users, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
+import { useFeedbackWaiting } from '../db/hooks';
 import { cn } from '../lib/cn';
 
 interface Tab {
@@ -13,9 +14,11 @@ interface Tab {
 /** Teachers only: moves between the pages for looking after students. */
 export function TeacherTabs() {
   const { pathname } = useLocation();
+  const waiting = useFeedbackWaiting();
   const tabs: Tab[] = [
     { to: '/students', label: 'Học viên', icon: Users },
     { to: '/classes', label: 'Lớp học', icon: School },
+    { to: '/feedback', label: 'Cần nhận xét', icon: MessageSquare, count: waiting?.length },
   ];
   return (
     <nav aria-label="Quản lý học viên" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
@@ -34,7 +37,9 @@ export function TeacherTabs() {
             <Icon className="size-4" aria-hidden />
             {label}
             {count !== undefined && count > 0 && (
-              <span className="rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-on-accent tabular-nums">{count}</span>
+              <span className="rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-on-accent tabular-nums">
+                {count}
+              </span>
             )}
           </Link>
         );

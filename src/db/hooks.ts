@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { waitingForFeedback } from '../lib/feedback';
 import { countTags } from '../lib/tags';
 import { fetchAssignmentAttempts, fetchAssignments } from './assignments';
 import { useAccount } from './auth';
@@ -76,6 +77,21 @@ export function useFeedbackQueue(enabled = true) {
   return useQuery(enabled ? 'feedback-queue' : null, () =>
     fetchFeedbackQueue(Date.now() - FEEDBACK_DAYS * 24 * 60 * 60 * 1000),
   );
+}
+
+/**
+ * Teachers only: students' recent sessions waiting for feedback, the latest activity first.
+ * `undefined` while loading, and always for students (`enabled` false).
+ */
+export function useFeedbackWaiting(enabled = true) {
+  const queue = useFeedbackQueue(enabled);
+  // The same list as useAccountSummaries(), to leave teachers' own sessions out.
+  const accounts = useQuery(enabled ? 'accounts' : null, fetchAccountSummaries);
+  return useMemo(() => {
+    if (!queue || !accounts) return undefined;
+    const teachers = new Set(accounts.filter((a) => a.role === 'teacher').map((a) => a.id));
+    return waitingForFeedback(queue.practices, queue.comments, queue.reviews, teachers);
+  }, [queue, accounts]);
 }
 
 /**
