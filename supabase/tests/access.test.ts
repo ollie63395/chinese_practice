@@ -267,6 +267,119 @@ describe('assignments', () => {
   });
 });
 
+describe('classes', () => {
+  const words = [{ id: 'w1', word: '猫', reading: 'māo', meaning: 'mèo' }];
+  const session = (id: string, assignment_id: string) => ({
+    id,
+    started_at: new Date().toISOString(),
+    ended_at: new Date().toISOString(),
+    time_limit_sec: 60,
+    spoken_sec: 60,
+    words: [],
+    assignment_id,
+  });
+  const name = `HSK 1 ${run}`;
+  let classId: string;
+  let assignmentId: string;
+  let chi: Account; // a student in no class at first
+  let minh: Account; // another teacher
+
+  beforeAll(async () => {
+    chi = await signUp(`chi-${run}@example.com`, 'Lê Chi');
+    minh = await signUp(`minh-${run}@example.com`, 'Thầy Minh');
+    const promoted = await admin.from('profiles').update({ role: 'teacher' }).eq('id', minh.id);
+    if (promoted.error) throw promoted.error;
+
+    const made = await co.client.from('classes').insert({ name }).select('id').single();
+    if (made.error) throw made.error;
+    classId = made.data.id;
+    const joined = await co.client.from('class_members').insert({ class_id: classId, student_id: an.id });
+    if (joined.error) throw joined.error;
+
+    const assignment = await co.client
+      .from('assignments')
+      .insert({ title: 'Bài của lớp', words, word_count: 1, time_limit_sec: 60 })
+      .select('id')
+      .single();
+    if (assignment.error) throw assignment.error;
+    assignmentId = assignment.data.id;
+    const given = await co.client.from('assignment_classes').insert({ assignment_id: assignmentId, class_id: classId });
+    if (given.error) throw given.error;
+  });
+
+  it('are made, changed and deleted only by teachers, any teacher', async () => {
+    expect((await an.client.from('classes').insert({ name: 'Lớp của An' })).error?.code).toBe('42501');
+    expect((await an.client.from('classes').update({ name: 'hacked' }).eq('id', classId).select()).data).toEqual([]);
+    expect((await an.client.from('classes').delete().eq('id', classId).select()).data).toEqual([]);
+
+    const archived = await minh.client.from('classes').update({ archived_at: new Date().toISOString() }).eq('id', classId).select('id');
+    expect(archived.data).toEqual([{ id: classId }]);
+    const restored = await minh.client.from('classes').update({ archived_at: null }).eq('id', classId).select('id');
+    expect(restored.data).toEqual([{ id: classId }]);
+  });
+
+  it('have their students changed only by teachers, and hold only students', async () => {
+    const join = await chi.client.from('class_members').insert({ class_id: classId, student_id: chi.id });
+    expect(join.error?.code).toBe('42501');
+    const leave = await an.client.from('class_members').delete().eq('class_id', classId).eq('student_id', an.id).select();
+    expect(leave.data).toEqual([]);
+    const teacher = await co.client.from('class_members').insert({ class_id: classId, student_id: minh.id });
+    expect(teacher.error?.code).toBe('42501');
+  });
+
+  it('are seen by their students, who never see who else is in them', async () => {
+    const added = await minh.client.from('class_members').insert({ class_id: classId, student_id: binh.id });
+    expect(added.error).toBeNull();
+
+    expect((await an.client.from('classes').select('id, name')).data).toEqual([{ id: classId, name }]);
+    expect((await an.client.from('class_members').select('student_id')).data).toEqual([{ student_id: an.id }]);
+    expect((await chi.client.from('classes').select('id')).data).toEqual([]);
+    const everyone = await co.client.from('class_members').select('student_id').eq('class_id', classId);
+    expect(everyone.data?.map((m) => m.student_id).sort()).toEqual([an.id, binh.id].sort());
+  });
+
+  it('pass their homework to whoever is in them now', async () => {
+    // In the class: An can read it and do it. Not in it: Chi can't.
+    expect((await an.client.from('assignments').select('id')).data).toEqual([{ id: assignmentId }]);
+    expect((await an.client.from('practices').insert(session('p-class-an', assignmentId))).error).toBeNull();
+    expect((await chi.client.from('assignments').select('id')).data).toEqual([]);
+    expect((await chi.client.from('practices').insert(session('p-class-chi', assignmentId))).error?.code).toBe('42501');
+
+    // Everyone it's given to: each student sees only themselves, a teacher sees all.
+    const forAn = await an.client.from('assignment_recipients').select('assignment_id, student_id');
+    expect(forAn.data).toEqual([{ assignment_id: assignmentId, student_id: an.id }]);
+    const forTeacher = await co.client.from('assignment_recipients').select('student_id').eq('assignment_id', assignmentId);
+    expect(forTeacher.data?.map((r) => r.student_id).sort()).toEqual([an.id, binh.id].sort());
+
+    // Joining later brings it; leaving takes it away, but the session done for it stays.
+    expect((await co.client.from('class_members').insert({ class_id: classId, student_id: chi.id })).error).toBeNull();
+    expect((await chi.client.from('assignments').select('id')).data).toEqual([{ id: assignmentId }]);
+    const left = await co.client.from('class_members').delete().eq('class_id', classId).eq('student_id', an.id).select();
+    expect(left.data).toHaveLength(1);
+    expect((await an.client.from('assignments').select('id')).data).toEqual([]);
+    expect((await an.client.from('practices').insert(session('p-class-an-2', assignmentId))).error?.code).toBe('42501');
+    const kept = await an.client.from('practices').select('assignment_id').eq('id', 'p-class-an').single();
+    expect(kept.data).toEqual({ assignment_id: assignmentId });
+  });
+
+  it('are given homework only by the teacher who made it', async () => {
+    const other = await minh.client.from('classes').insert({ name: `HSK 2 ${run}` }).select('id').single();
+    expect(other.error).toBeNull();
+    const byOtherTeacher = await minh.client.from('assignment_classes').insert({ assignment_id: assignmentId, class_id: other.data!.id });
+    expect(byOtherTeacher.error?.code).toBe('42501');
+    const byStudent = await chi.client.from('assignment_classes').delete().eq('assignment_id', assignmentId).select();
+    expect(byStudent.data).toEqual([]);
+    await minh.client.from('classes').delete().eq('id', other.data!.id);
+  });
+
+  it('when deleted, take their homework away from their students', async () => {
+    expect((await minh.client.from('classes').delete().eq('id', classId).select('id')).data).toEqual([{ id: classId }]);
+    expect((await chi.client.from('assignments').select('id')).data).toEqual([]);
+    expect((await co.client.from('assignment_classes').select('*').eq('assignment_id', assignmentId)).data).toEqual([]);
+    expect((await co.client.from('assignments').select('id').eq('id', assignmentId)).data).toEqual([{ id: assignmentId }]);
+  });
+});
+
 describe('pictures', () => {
   const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
 
@@ -290,7 +403,18 @@ describe('pictures', () => {
 describe('without signing in', () => {
   it('nothing can be read', async () => {
     const anonymous = newClient();
-    for (const table of ['words', 'practices', 'profiles', 'account_summaries', 'assignments', 'assignment_students']) {
+    for (const table of [
+      'words',
+      'practices',
+      'profiles',
+      'account_summaries',
+      'assignments',
+      'assignment_students',
+      'classes',
+      'class_members',
+      'assignment_classes',
+      'assignment_recipients',
+    ]) {
       const { data } = await anonymous.from(table).select('*');
       expect(data ?? []).toEqual([]);
     }

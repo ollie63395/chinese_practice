@@ -1,7 +1,10 @@
 // The app's data functions against local Supabase (`npm run test:db`), signed in as a fresh account.
+import { createClient } from '@supabase/supabase-js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBackup, parseBackup, readBackup, restoreBackup } from '../lib/backup';
 import { supabase } from '../lib/supabase';
+import { fetchAssignments, saveAssignment, type AssignmentDraft } from './assignments';
+import { addClassMembers, createClass, deleteClass, fetchClasses, removeClassMember, setClassArchived, updateClass } from './classes';
 import { listImages, loadImage } from './images';
 import { addPractice, fetchPractices } from './practices';
 import { deleteWord, deleteWords, fetchWord, fetchWords, importWords, removeWordImages, restoreWords, saveWord, undoImport } from './words';
@@ -217,5 +220,92 @@ describe('backups', () => {
     expect(withPicture.imagePath!.startsWith(`${other}/`)).toBe(true);
     expect((await loadImage(withPicture.imagePath!)).size).toBeGreaterThan(0);
     expect(await fetchPractices(other)).toEqual(practices);
+  });
+});
+
+describe('assignments given to classes', () => {
+  // The secret key is only here because vitest.db.config.ts passes .env.local in; never in the site.
+  const env = import.meta.env as unknown as Record<string, string>;
+  const admin = createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
+  const assignment = (extra: Partial<AssignmentDraft>): AssignmentDraft => ({
+    title: 'Kể về con mèo',
+    instructions: '',
+    words: [{ id: 'w1', word: '猫', reading: 'māo', meaning: 'mèo' }],
+    wordCount: 1,
+    timeLimitSec: 60,
+    dueOn: null,
+    studentIds: [],
+    classIds: [],
+    ...extra,
+  });
+  const find = async (id: string) => (await fetchAssignments()).find((a) => a.id === id)!;
+  let an: string;
+  let binh: string;
+
+  /** A student account, made without signing in to it. */
+  async function student(name: string): Promise<string> {
+    const email = `${name}-${Math.random().toString(36).slice(2, 10)}@example.com`;
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: 'mat-khau-1',
+      email_confirm: true,
+      user_metadata: { display_name: name },
+    });
+    if (error) throw error;
+    return data.user.id;
+  }
+
+  beforeAll(async () => {
+    // Signed in as a new teacher from here on.
+    const teacher = await signUpFresh();
+    const { error } = await admin.from('profiles').update({ role: 'teacher' }).eq('id', teacher);
+    if (error) throw error;
+    [an, binh] = await Promise.all([student('an'), student('binh')]);
+  });
+
+  it('gives an assignment to whoever is in its classes, as that changes', async () => {
+    const classId = await createClass({ name: 'HSK 1', description: '' }, [an]);
+    const id = await saveAssignment(assignment({ studentIds: [binh], classIds: [classId] }));
+
+    let saved = await find(id);
+    expect(saved.classIds).toEqual([classId]);
+    expect(saved.directStudentIds).toEqual([binh]);
+    expect(saved.studentIds.sort()).toEqual([an, binh].sort());
+
+    await removeClassMember(classId, an);
+    expect((await find(id)).studentIds).toEqual([binh]);
+
+    // In the class and given it directly: listed once.
+    await addClassMembers(classId, [an, binh]);
+    await addClassMembers(classId, [an]);
+    saved = await find(id);
+    expect(saved.studentIds.sort()).toEqual([an, binh].sort());
+  });
+
+  it('changes which classes and students an assignment is given to', async () => {
+    const first = await createClass({ name: 'Lớp A', description: '' }, [an]);
+    const second = await createClass({ name: 'Lớp B', description: '' }, [binh]);
+    const id = await saveAssignment(assignment({ studentIds: [an], classIds: [first] }));
+
+    await saveAssignment(assignment({ studentIds: [], classIds: [second] }), id);
+    const saved = await find(id);
+    expect(saved.classIds).toEqual([second]);
+    expect(saved.directStudentIds).toEqual([]);
+    expect(saved.studentIds).toEqual([binh]);
+  });
+
+  it('keeps classes with their students, renamed, archived and deleted', async () => {
+    const id = await createClass({ name: 'Lớp hè', description: 'Thứ Bảy' }, [an, binh]);
+    await updateClass(id, { name: 'Lớp hè 2026', description: '' });
+    await setClassArchived(id, true);
+    const archived = (await fetchClasses()).find((c) => c.id === id)!;
+    expect(archived).toMatchObject({ name: 'Lớp hè 2026', description: '' });
+    expect(archived.archivedAt).toBeGreaterThan(0);
+    expect(archived.studentIds.sort()).toEqual([an, binh].sort());
+
+    await setClassArchived(id, false);
+    expect((await fetchClasses()).find((c) => c.id === id)?.archivedAt).toBeNull();
+    await deleteClass(id);
+    expect((await fetchClasses()).find((c) => c.id === id)).toBeUndefined();
   });
 });

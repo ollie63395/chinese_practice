@@ -49,7 +49,13 @@ const ASSIGNMENTS: NavItem = {
   isActive: (p) => p.startsWith('/assignments'),
 };
 
-const STUDENTS: NavItem = { to: '/students', label: 'Học viên', icon: Users, isActive: (p) => p.startsWith('/students') };
+// Classes (and later, feedback) are reached from the students' pages, so they share its place in the menu.
+const STUDENTS: NavItem = {
+  to: '/students',
+  label: 'Học viên',
+  icon: Users,
+  isActive: (p) => p.startsWith('/students') || p.startsWith('/classes'),
+};
 
 export function Layout() {
   return (

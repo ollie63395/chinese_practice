@@ -2,6 +2,8 @@ import { BookOpen, ClipboardList, History, KeyRound, ShieldCheck, ShieldMinus, S
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { AssignmentRow } from '../components/AssignmentList';
+import { ClassChip } from '../components/ClassChip';
+import { useAddToClass, useRemoveFromClass } from '../components/classActions';
 import { useConfirm, useToast } from '../components/feedback';
 import { PracticeHistory } from '../components/PracticeHistory';
 import {
@@ -14,14 +16,24 @@ import {
   PageLoader,
   panelClass,
   Segmented,
+  selectClass,
 } from '../components/ui';
 import { WordBrowser } from '../components/WordBrowser';
 import { useAccount } from '../db/auth';
-import { useAccountSummaries, useAssignmentAttempts, useAssignments, usePractices, useTagCounts, useWords } from '../db/hooks';
+import {
+  useAccountSummaries,
+  useAssignmentAttempts,
+  useAssignments,
+  useClasses,
+  usePractices,
+  useTagCounts,
+  useWords,
+} from '../db/hooks';
 import { resetStudentPassword, setAccountRole } from '../db/profiles';
 import type { AccountSummary } from '../db/types';
 import { loginLabel, MIN_PASSWORD_LENGTH } from '../lib/accounts';
 import { studentProgress } from '../lib/assignments';
+import { activeClasses, classesOf } from '../lib/classes';
 import { cn } from '../lib/cn';
 import { useDocumentTitle } from '../lib/hooks';
 import { formatDuration } from '../lib/time';
@@ -89,6 +101,8 @@ function StudentDetails({ account }: { account: AccountSummary }) {
 
       {resetting && isStudent && <ResetPasswordForm account={account} onDone={() => setResetting(false)} />}
 
+      {isStudent && <StudentClasses account={account} />}
+
       <dl className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Từ vựng" value={account.wordCount} />
         <Stat label="Nhãn" value={words ? tags.length : '…'} />
@@ -152,6 +166,64 @@ function StudentDetails({ account }: { account: AccountSummary }) {
         <PracticeHistory practices={practices} linkTo={(log) => `/students/${account.id}/history/${log.id}`} />
       )}
     </>
+  );
+}
+
+/** The classes a student is in, to take them out of one or put them in another. */
+function StudentClasses({ account }: { account: AccountSummary }) {
+  const classes = useClasses();
+  const removeFromClass = useRemoveFromClass();
+  const addToClass = useAddToClass();
+  const [adding, setAdding] = useState(false);
+  if (!classes) return null;
+
+  const theirs = classesOf(account.id, classes);
+  const others = activeClasses(classes).filter((c) => !theirs.includes(c));
+
+  const add = async (classId: string) => {
+    const schoolClass = others.find((c) => c.id === classId);
+    if (!schoolClass) return;
+    setAdding(true);
+    await addToClass([account.id], schoolClass, account.displayName);
+    setAdding(false);
+  };
+
+  return (
+    <section aria-label="Lớp" className="-mt-2 mb-6 flex flex-wrap items-center gap-2">
+      <h2 className="text-sm font-semibold text-muted">Lớp:</h2>
+      {theirs.length === 0 && <span className="text-sm text-muted">chưa vào lớp nào</span>}
+      {theirs.map((c) => (
+        <ClassChip
+          key={c.id}
+          name={c.name}
+          to={`/classes/${c.id}`}
+          archived={c.archivedAt !== null}
+          onRemove={() => void removeFromClass(account, c)}
+          removeLabel={`Đưa ${account.displayName} ra khỏi lớp ${c.name}`}
+        />
+      ))}
+      {others.length > 0 && (
+        <select
+          aria-label="Thêm vào lớp"
+          value=""
+          disabled={adding}
+          onChange={(event) => void add(event.target.value)}
+          className={cn(selectClass, 'h-8 py-0 pl-3 text-sm')}
+        >
+          <option value="">+ Thêm vào lớp…</option>
+          {others.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {classes.length === 0 && (
+        <Link to="/classes" className="text-sm font-medium text-accent-ink hover:underline">
+          Tạo lớp
+        </Link>
+      )}
+    </section>
   );
 }
 

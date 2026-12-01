@@ -55,7 +55,27 @@ export interface Assignment {
   timeLimitSec: number;
   /** To be done by the end of this day (YYYY-MM-DD), if set. */
   dueOn: string | null;
-  /** Who it's given to. A student sees only themselves here. */
+  /**
+   * Everyone it's given to: the students picked one by one and whoever is in its classes now.
+   * A student sees only themselves here.
+   */
+  studentIds: string[];
+  /** The students it was given to one by one, whatever class they're in. */
+  directStudentIds: string[];
+  /** The classes it's given to. A student sees only their own classes here. */
+  classIds: string[];
+  createdAt: number;
+}
+
+/** A group of students that homework can be given to all at once. */
+export interface SchoolClass {
+  id: string;
+  name: string;
+  /** May be empty. */
+  description: string;
+  /** When it was put away (e.g. at the end of a term), or null while it's in use. */
+  archivedAt: number | null;
+  /** Who's in it. A student sees only themselves here. */
   studentIds: string[];
   createdAt: number;
 }

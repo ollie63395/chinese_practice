@@ -18,7 +18,10 @@ export interface AssignmentFormFields {
   timeLimitSec: number;
   /** YYYY-MM-DD, or empty for none. */
   dueOn: string;
+  /** The students it's given to one by one. */
   studentIds: string[];
+  /** The classes it's given to. */
+  classIds: string[];
 }
 
 /**
@@ -48,6 +51,7 @@ export function blankFields(bank: string): AssignmentFormFields {
     timeLimitSec: 120,
     dueOn: '',
     studentIds: [],
+    classIds: [],
   };
 }
 
@@ -65,7 +69,8 @@ export function isBlank(fields: AssignmentFormFields): boolean {
     fields.count === blank.count &&
     fields.timeLimitSec === blank.timeLimitSec &&
     !fields.dueOn &&
-    fields.studentIds.length === 0
+    fields.studentIds.length === 0 &&
+    fields.classIds.length === 0
   );
 }
 
@@ -89,22 +94,30 @@ export function sanitizeDraft(stored: unknown): AssignmentFormDraft | null {
         : blank.timeLimitSec,
     dueOn: typeof dueOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dueOn) ? dueOn : '',
     studentIds: stringArray(stored.studentIds),
+    classIds: stringArray(stored.classIds),
     savedAt,
   };
   return isBlank(draft) ? null : draft;
 }
 
 /**
- * A draft fitted to the students there are now (account ids), as some may have gone since it
- * was saved: it's only given to those still here, and a bank no longer there falls back to the
- * teacher's own (`me`).
+ * A draft fitted to the students and classes there are now (ids), as some may have gone since it
+ * was saved: it's only given to those still here (a class put away counts as gone), and a bank no
+ * longer there falls back to the teacher's own (`me`).
  */
-export function fitDraft(draft: AssignmentFormDraft, me: string, students: readonly string[]): AssignmentFormDraft {
+export function fitDraft(
+  draft: AssignmentFormDraft,
+  me: string,
+  students: readonly string[],
+  classes: readonly string[],
+): AssignmentFormDraft {
   const here = new Set(students);
+  const classesHere = new Set(classes);
   return {
     ...draft,
     bank: here.has(draft.bank) ? draft.bank : me,
     studentIds: draft.studentIds.filter((id) => here.has(id)),
+    classIds: draft.classIds.filter((id) => classesHere.has(id)),
   };
 }
 

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { countTags } from '../lib/tags';
 import { fetchAssignmentAttempts, fetchAssignments } from './assignments';
 import { useAccount } from './auth';
+import { fetchClasses } from './classes';
 import { fetchPractice, fetchPractices } from './practices';
 import { fetchAccountSummaries, fetchProfile } from './profiles';
 import { useQuery } from './store';
@@ -45,6 +46,11 @@ export function useAssignments() {
 /** Sessions started from assignments: everyone's for a teacher, a student's own for them. */
 export function useAssignmentAttempts() {
   return useQuery('assignment-attempts', fetchAssignmentAttempts);
+}
+
+/** Every class for a teacher (archived ones too); for a student, the classes they're in. By name. */
+export function useClasses() {
+  return useQuery('classes', fetchClasses);
 }
 
 /**

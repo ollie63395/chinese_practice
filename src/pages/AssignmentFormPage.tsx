@@ -1,8 +1,9 @@
 import { Check, FilePenLine, FileSpreadsheet, Plus, SearchX, Send, Trash2, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useConfirm, useToast } from '../components/feedback';
 import { DurationInput, MIN_SPEECH_SECONDS, NumberStepper } from '../components/NumberInputs';
+import { checkboxClass, checkRowClass, ClassChecklist, StudentChecklist } from '../components/StudentChecklist';
 import { TagPicker } from '../components/TagPicker';
 import {
   buttonClass,
@@ -19,8 +20,8 @@ import {
 } from '../components/ui';
 import { saveAssignment } from '../db/assignments';
 import { useAccount } from '../db/auth';
-import { useAccountSummaries, useAssignments, useTagCounts, useWordOwners, useWords } from '../db/hooks';
-import type { AccountSummary, Assignment, Word } from '../db/types';
+import { useAccountSummaries, useAssignments, useClasses, useTagCounts, useWordOwners, useWords } from '../db/hooks';
+import type { AccountSummary, Assignment, SchoolClass, Word } from '../db/types';
 import { loginLabel } from '../lib/accounts';
 import {
   blankFields,
@@ -33,9 +34,10 @@ import {
   type AssignmentFormFields,
 } from '../lib/assignmentDraft';
 import { assignmentWords, likeliestBank } from '../lib/assignments';
+import { activeClasses, recipientsOf } from '../lib/classes';
 import { cn } from '../lib/cn';
 import { useDocumentTitle } from '../lib/hooks';
-import { fold, matchesSearch } from '../lib/search';
+import { matchesSearch } from '../lib/search';
 import { wordsWithAnyTag } from '../lib/tags';
 import { NotFoundPage } from './ErrorPages';
 import { SetupRow } from './speaking/SetupStep';
@@ -48,14 +50,19 @@ export function AssignmentFormPage() {
   return id ? <EditAssignment key={id} id={id} /> : <NewAssignment />;
 }
 
-/** A new assignment carries on from the draft the teacher left, if there is one. */
+/**
+ * A new assignment carries on from the draft the teacher left, if there is one. Coming from a
+ * class's page (`?class=`), that class is already ticked.
+ */
 function NewAssignment() {
   const me = useAccount().id;
   const accounts = useAccountSummaries();
+  const classes = useClasses();
   const confirm = useConfirm();
+  const [params] = useSearchParams();
   // Read once: from then on the form keeps it up to date itself.
   const [draft, setDraft] = useState(() => readDraft(me));
-  if (!accounts) return <PageLoader />;
+  if (!accounts || !classes) return <PageLoader />;
 
   const discard = async () => {
     const ok = await confirm({
@@ -71,11 +78,19 @@ function NewAssignment() {
   };
 
   const students = studentsOf(accounts).map((s) => s.id);
+  const inUse = activeClasses(classes).map((c) => c.id);
+  const preset = params.get('class');
+  const presetClassIds = preset && inUse.includes(preset) ? [preset] : [];
   // The key starts a blank form once the draft is thrown away.
   return draft ? (
-    <AssignmentForm key="draft" draft={fitDraft(draft, me, students)} onDiscard={() => void discard()} />
+    <AssignmentForm
+      key="draft"
+      draft={fitDraft(draft, me, students, inUse)}
+      presetClassIds={presetClassIds}
+      onDiscard={() => void discard()}
+    />
   ) : (
-    <AssignmentForm key="blank" />
+    <AssignmentForm key="blank" presetClassIds={presetClassIds} />
   );
 }
 
@@ -121,29 +136,43 @@ interface AssignmentFormProps {
   onDiscard?: () => void;
   /** Whose word bank the words are picked from at first, if not the draft's or the teacher's own. */
   startBank?: string;
+  /** For a new assignment: classes to tick from the start, on top of the draft's. */
+  presetClassIds?: string[];
 }
 
-function AssignmentForm({ existing, draft, onDiscard, startBank }: AssignmentFormProps) {
+function AssignmentForm({ existing, draft, onDiscard, startBank, presetClassIds }: AssignmentFormProps) {
   useDocumentTitle(existing ? 'Sửa bài tập' : 'Giao bài mới');
   const me = useAccount().id;
   const bank = startBank ?? draft?.bank ?? me;
   // Waited for here, so the form opens with its words in place.
   const words = useWords(bank);
   const accounts = useAccountSummaries();
-  if (!words || !accounts) return <PageLoader />;
-  return <AssignmentFields existing={existing} draft={draft} onDiscard={onDiscard} startBank={bank} accounts={accounts} />;
+  const classes = useClasses();
+  if (!words || !accounts || !classes) return <PageLoader />;
+  return (
+    <AssignmentFields
+      existing={existing}
+      draft={draft}
+      onDiscard={onDiscard}
+      startBank={bank}
+      presetClassIds={presetClassIds}
+      accounts={accounts}
+      classes={classes}
+    />
+  );
 }
 
 interface AssignmentFieldsProps extends Omit<AssignmentFormProps, 'startBank'> {
   /** Whose word bank the words are picked from at first. */
   startBank: string;
   accounts: AccountSummary[];
+  classes: SchoolClass[];
 }
 
 /** What the form starts with: the draft, the assignment being changed, or nothing yet. */
-function startingFields({ existing, draft, startBank }: AssignmentFieldsProps): AssignmentFormFields {
-  if (draft) return draft;
-  if (!existing) return blankFields(startBank);
+function startingFields({ existing, draft, startBank, presetClassIds = [] }: AssignmentFieldsProps): AssignmentFormFields {
+  if (draft) return { ...draft, classIds: [...new Set([...draft.classIds, ...presetClassIds])] };
+  if (!existing) return { ...blankFields(startBank), classIds: presetClassIds };
   return {
     title: existing.title,
     instructions: existing.instructions,
@@ -155,12 +184,13 @@ function startingFields({ existing, draft, startBank }: AssignmentFieldsProps): 
     count: existing.wordCount,
     timeLimitSec: existing.timeLimitSec,
     dueOn: existing.dueOn ?? '',
-    studentIds: existing.studentIds,
+    studentIds: existing.directStudentIds,
+    classIds: existing.classIds,
   };
 }
 
 function AssignmentFields(props: AssignmentFieldsProps) {
-  const { existing, draft, onDiscard, accounts } = props;
+  const { existing, draft, onDiscard, accounts, classes } = props;
   const me = useAccount().id;
   const navigate = useNavigate();
   const toast = useToast();
@@ -179,6 +209,9 @@ function AssignmentFields(props: AssignmentFieldsProps) {
   const [timeLimitSec, setTimeLimitSec] = useState(start.timeLimitSec);
   const [dueOn, setDueOn] = useState(start.dueOn);
   const [studentIds, setStudentIds] = useState<ReadonlySet<string>>(() => new Set(start.studentIds));
+  const [classIds, setClassIds] = useState<ReadonlySet<string>>(() => new Set(start.classIds));
+  // Classes in use, plus any put away since this assignment was given to them, so they can be unticked.
+  const [classChoices] = useState(() => classes.filter((c) => c.archivedAt === null || start.classIds.includes(c.id)));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -194,6 +227,7 @@ function AssignmentFields(props: AssignmentFieldsProps) {
     timeLimitSec,
     dueOn,
     studentIds: [...studentIds],
+    classIds: [...classIds],
   });
 
   // Words already given out stay pickable even if they aren't in the bank shown: deleted since,
@@ -210,6 +244,19 @@ function AssignmentFields(props: AssignmentFieldsProps) {
   const wordCount = Math.min(count, max);
   const students = studentsOf(accounts);
   const myWordCount = accounts.find((a) => a.id === me)?.wordCount;
+  const chosenClasses = classChoices.filter((c) => classIds.has(c.id));
+  // Students in a ticked class get the assignment anyway: show them ticked, and why.
+  const covered = new Map<string, string>();
+  for (const c of chosenClasses) {
+    for (const student of c.studentIds) if (!covered.has(student)) covered.set(student, `qua lớp ${c.name}`);
+  }
+  const inClasses = recipientsOf([], classIds, chosenClasses).size;
+  const recipients = recipientsOf(studentIds, classIds, chosenClasses).size;
+  const extra = recipients - inClasses;
+  const givenTo =
+    classIds.size === 0
+      ? `Đã chọn ${studentIds.size} học viên.`
+      : `${classIds.size} lớp (${inClasses} học viên)${extra > 0 ? ` và ${extra} học viên khác` : ''}.`;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -220,8 +267,8 @@ function AssignmentFields(props: AssignmentFieldsProps) {
         ? 'Hãy chọn ít nhất một từ.'
         : timeLimitSec < MIN_SPEECH_SECONDS
           ? `Hãy đặt thời gian nói ít nhất ${MIN_SPEECH_SECONDS} giây.`
-          : studentIds.size === 0
-            ? 'Hãy chọn ít nhất một học viên.'
+          : studentIds.size === 0 && classIds.size === 0
+            ? 'Hãy chọn ít nhất một lớp hoặc học viên.'
             : null;
     setProblem(issue);
     if (issue) return;
@@ -236,12 +283,20 @@ function AssignmentFields(props: AssignmentFieldsProps) {
           wordCount,
           timeLimitSec,
           dueOn: dueOn || null,
-          studentIds: [...studentIds],
+          // Those in a ticked class have it through the class, so they stop having it if they leave.
+          studentIds: [...studentIds].filter((id) => !covered.has(id)),
+          classIds: [...classIds],
         },
         existing?.id,
       );
       if (!existing) clearDraft(me);
-      toast(existing ? 'Đã lưu bài tập' : `Đã giao bài cho ${studentIds.size} học viên`);
+      toast(
+        existing
+          ? 'Đã lưu bài tập'
+          : recipients > 0
+            ? `Đã giao bài cho ${recipients} học viên`
+            : `Đã giao bài cho ${chosenClasses.map((c) => c.name).join(', ')}`,
+      );
       void navigate(`/assignments/${id}`, { replace: Boolean(existing) });
     } catch (err) {
       setProblem(err instanceof Error ? `Không lưu được: ${err.message}` : 'Không lưu được bài tập.');
@@ -369,12 +424,22 @@ function AssignmentFields(props: AssignmentFieldsProps) {
           </div>
         </SetupRow>
 
-        <SetupRow step={6} title="Giao cho" description={`Đã chọn ${studentIds.size} học viên.`}>
-          {students.length === 0 ? (
-            <p className="text-sm text-muted">Chưa có học viên nào. Khi học viên tạo tài khoản, họ sẽ hiện ở đây.</p>
-          ) : (
-            <StudentChecklist students={students} selected={studentIds} onChange={setStudentIds} />
+        <SetupRow step={6} title="Giao cho" description={givenTo}>
+          {classChoices.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Lớp</h3>
+              <ClassChecklist classes={classChoices} selected={classIds} onChange={setClassIds} />
+              <p className="text-xs text-muted">Học viên vào lớp sau cũng nhận được bài; học viên rời lớp sẽ không còn thấy bài.</p>
+            </div>
           )}
+          <div className="space-y-2">
+            {classChoices.length > 0 && <h3 className="text-sm font-semibold">Học viên khác</h3>}
+            {students.length === 0 ? (
+              <p className="text-sm text-muted">Chưa có học viên nào. Khi học viên tạo tài khoản, họ sẽ hiện ở đây.</p>
+            ) : (
+              <StudentChecklist students={students} selected={studentIds} onChange={setStudentIds} covered={covered} />
+            )}
+          </div>
         </SetupRow>
 
         {problem && <ErrorNotice>{problem}</ErrorNotice>}
@@ -432,9 +497,6 @@ function EmptyBank({ owner, canSwitch }: EmptyBankProps) {
   );
 }
 
-const checkRow = 'flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-sunken';
-const checkbox = 'size-4 shrink-0 cursor-pointer accent-accent';
-
 interface WordChecklistProps {
   words: Word[];
   picked: ReadonlySet<string>;
@@ -473,8 +535,8 @@ function WordChecklist({ words, picked, onChange }: WordChecklistProps) {
       <ul aria-label="Các từ" className="max-h-80 overflow-y-auto rounded-xl border border-line p-1">
         {matches.map((word) => (
           <li key={word.id}>
-            <label className={checkRow}>
-              <input type="checkbox" checked={picked.has(word.id)} onChange={() => toggle(word.id)} className={checkbox} />
+            <label className={checkRowClass}>
+              <input type="checkbox" checked={picked.has(word.id)} onChange={() => toggle(word.id)} className={checkboxClass} />
               <span lang="zh-Hans" className="font-zh text-lg font-semibold">
                 {word.word}
               </span>
@@ -491,55 +553,6 @@ function WordChecklist({ words, picked, onChange }: WordChecklistProps) {
           </li>
         ))}
         {matches.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted">Không có từ nào phù hợp.</li>}
-      </ul>
-    </div>
-  );
-}
-
-interface StudentChecklistProps {
-  students: AccountSummary[];
-  selected: ReadonlySet<string>;
-  onChange: (selected: ReadonlySet<string>) => void;
-}
-
-function StudentChecklist({ students, selected, onChange }: StudentChecklistProps) {
-  const [query, setQuery] = useState('');
-  const q = fold(query.trim());
-  const matches = students.filter((s) => !q || fold(s.displayName).includes(q) || fold(loginLabel(s)).includes(q));
-  const allSelected = matches.length > 0 && matches.every((s) => selected.has(s.id));
-  const toggle = (id: string) => {
-    const next = new Set(selected);
-    if (!next.delete(id)) next.add(id);
-    onChange(next);
-  };
-  const toggleMatches = () => {
-    const next = new Set(selected);
-    for (const s of matches) {
-      if (allSelected) next.delete(s.id);
-      else next.add(s.id);
-    }
-    onChange(next);
-  };
-
-  return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchInput value={query} onChange={setQuery} label="Tìm học viên" placeholder="Tên, email hoặc tên đăng nhập" />
-        <button type="button" onClick={toggleMatches} disabled={matches.length === 0} className={buttonClass('secondary', 'sm')}>
-          {allSelected ? 'Bỏ chọn' : 'Chọn'} {q ? `${matches.length} học viên` : 'tất cả'}
-        </button>
-      </div>
-      <ul aria-label="Học viên" className="max-h-80 overflow-y-auto rounded-xl border border-line p-1">
-        {matches.map((student) => (
-          <li key={student.id}>
-            <label className={checkRow}>
-              <input type="checkbox" checked={selected.has(student.id)} onChange={() => toggle(student.id)} className={checkbox} />
-              <span className="font-medium">{student.displayName}</span>
-              <span className="min-w-0 flex-1 truncate py-0.5 text-sm text-muted">{loginLabel(student)}</span>
-            </label>
-          </li>
-        ))}
-        {matches.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted">Không có ai khớp với “{query}”.</li>}
       </ul>
     </div>
   );

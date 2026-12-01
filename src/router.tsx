@@ -5,6 +5,8 @@ import { AssignmentFormPage } from './pages/AssignmentFormPage';
 import { AssignmentPage } from './pages/AssignmentPage';
 import { AssignmentsPage } from './pages/AssignmentsPage';
 import { BackupPage } from './pages/BackupPage';
+import { ClassesPage } from './pages/ClassesPage';
+import { ClassPage } from './pages/ClassPage';
 import { NotFoundPage, RouteErrorPage } from './pages/ErrorPages';
 import { FlashcardsReviewPage } from './pages/FlashcardsReviewPage';
 import { FlashcardsSetupPage } from './pages/FlashcardsSetupPage';
@@ -44,6 +46,8 @@ export function createAppRouter() {
         { path: 'students', element: <StudentsPage /> },
         { path: 'students/:studentId', element: <StudentPage /> },
         { path: 'students/:studentId/history/:id', element: <HistoryDetailPage /> },
+        { path: 'classes', element: <ClassesPage /> },
+        { path: 'classes/:id', element: <ClassPage /> },
         { path: 'account', element: <AccountPage /> },
         { path: 'backup', element: <BackupPage /> },
         { path: '*', element: <NotFoundPage /> },

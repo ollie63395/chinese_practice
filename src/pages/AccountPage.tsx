@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useToast } from '../components/feedback';
 import { buttonClass, ErrorNotice, Field, inputClass, PageHeader, panelClass } from '../components/ui';
 import { signOut, useAccount } from '../db/auth';
+import { useClasses } from '../db/hooks';
 import { changeMyPassword, renameMe } from '../db/profiles';
 import { loginLabel, MIN_PASSWORD_LENGTH } from '../lib/accounts';
 import { cn } from '../lib/cn';
@@ -50,6 +51,7 @@ export function AccountPage() {
               ? 'Bạn xem được từ vựng và lịch sử luyện tập của mọi học viên.'
               : 'Giáo viên của bạn xem được từ vựng và lịch sử luyện tập của bạn.'}
           </p>
+          {!isTeacher && <MyClasses />}
           <form noValidate onSubmit={(event) => void rename(event)} className="space-y-3">
             <Field label="Tên hiển thị" htmlFor="display-name" error={nameError ?? undefined}>
               <input
@@ -190,5 +192,16 @@ function Panel({ icon, title, children }: { icon: ReactNode; title: string; chil
       </div>
       {children}
     </section>
+  );
+}
+
+/** A student's classes, as far as they can see them: just the names. */
+function MyClasses() {
+  const classes = useClasses();
+  if (!classes || classes.length === 0) return null;
+  return (
+    <p className="-mt-2 mb-4 text-sm text-muted">
+      Lớp của bạn: <span className="font-medium text-ink">{classes.map((c) => c.name).join(', ')}</span>
+    </p>
   );
 }

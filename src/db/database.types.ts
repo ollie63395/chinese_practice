@@ -5,6 +5,37 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      assignment_classes: {
+        Row: {
+          assignment_id: string;
+          class_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          assignment_id: string;
+          class_id: string;
+        };
+        Update: {
+          assignment_id?: string;
+          class_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "assignment_classes_assignment_id_fkey";
+            columns: ["assignment_id"];
+            isOneToOne: false;
+            referencedRelation: "assignments";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "assignment_classes_class_id_fkey";
+            columns: ["class_id"];
+            isOneToOne: false;
+            referencedRelation: "classes";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       assignment_students: {
         Row: {
           assigned_at: string;
@@ -100,6 +131,72 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      class_members: {
+        Row: {
+          added_at: string;
+          class_id: string;
+          student_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_at?: string;
+          class_id: string;
+          student_id: string;
+        };
+        Update: {
+          added_at?: string;
+          class_id?: string;
+          student_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "class_members_class_id_fkey";
+            columns: ["class_id"];
+            isOneToOne: false;
+            referencedRelation: "classes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "class_members_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "account_summaries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "class_members_student_id_fkey";
+            columns: ["student_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      classes: {
+        Row: {
+          archived_at: string | null;
+          created_at: string;
+          description: string;
+          id: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          created_at?: string;
+          description?: string;
+          id?: string;
+          name: string;
+        };
+        Update: {
+          archived_at?: string | null;
+          created_at?: string;
+          description?: string;
+          id?: string;
+          name?: string;
+        };
+        Relationships: [];
       };
       practices: {
         Row: {
@@ -285,9 +382,18 @@ export type Database = {
         };
         Relationships: [];
       };
+      assignment_recipients: {
+        Row: {
+          assignment_id: string | null;
+          student_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
     };
     Functions: {
       is_assigned: { Args: { assignment: string }; Returns: boolean };
+      is_class_member: { Args: { in_class: string }; Returns: boolean };
       is_teacher: { Args: Record<PropertyKey, never>; Returns: boolean };
       reset_student_password: {
         Args: { new_password: string; target: string };

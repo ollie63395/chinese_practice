@@ -5,7 +5,12 @@ import type { Assignment, AssignmentAttempt, AssignmentWord } from './types';
 
 type AssignmentRow = Database['public']['Tables']['assignments']['Row'];
 
-function toAssignment(row: AssignmentRow & { assignment_students: { student_id: string }[] }): Assignment {
+interface AssignmentWithLinks extends AssignmentRow {
+  assignment_students: { student_id: string }[];
+  assignment_classes: { class_id: string }[];
+}
+
+function toAssignment(row: AssignmentWithLinks, recipients: readonly string[]): Assignment {
   return {
     id: row.id,
     teacherId: row.teacher_id,
@@ -15,20 +20,33 @@ function toAssignment(row: AssignmentRow & { assignment_students: { student_id: 
     wordCount: row.word_count,
     timeLimitSec: row.time_limit_sec,
     dueOn: row.due_on,
-    studentIds: row.assignment_students.map((s) => s.student_id),
+    studentIds: [...recipients],
+    directStudentIds: row.assignment_students.map((s) => s.student_id),
+    classIds: row.assignment_classes.map((c) => c.class_id),
     createdAt: Date.parse(row.created_at),
   };
 }
 
-/** Every assignment for a teacher; for a student, only those given to them. Newest first. */
+/**
+ * Every assignment for a teacher; for a student, only those given to them, directly or through a
+ * class. Newest first.
+ */
 export async function fetchAssignments(): Promise<Assignment[]> {
-  const rows = check(
-    await supabase
+  const [assignments, recipients] = await Promise.all([
+    supabase
       .from('assignments')
-      .select('*, assignment_students(student_id)')
+      .select('*, assignment_students(student_id), assignment_classes(class_id)')
       .order('created_at', { ascending: false }),
-  );
-  return rows.map(toAssignment);
+    supabase.from('assignment_recipients').select('assignment_id, student_id'),
+  ]);
+  const given = new Map<string, string[]>();
+  for (const { assignment_id, student_id } of check(recipients)) {
+    if (!assignment_id || !student_id) continue;
+    const students = given.get(assignment_id);
+    if (students) students.push(student_id);
+    else given.set(assignment_id, [student_id]);
+  }
+  return check(assignments).map((row) => toAssignment(row, given.get(row.id) ?? []));
 }
 
 /**
@@ -61,10 +79,23 @@ export interface AssignmentDraft {
   wordCount: number;
   timeLimitSec: number;
   dueOn: string | null;
+  /** The students it's given to one by one. */
   studentIds: string[];
+  /** The classes it's given to: whoever is in them, now or later. */
+  classIds: string[];
 }
 
-/** Teachers only: creates an assignment, or changes one of theirs, and who it's given to. Returns its id. */
+/** What to add and what to take away to go from `before` to `after`. */
+function changes(before: Iterable<string>, after: readonly string[]): { added: string[]; removed: string[] } {
+  const was = new Set(before);
+  const now = new Set(after);
+  return { added: [...now].filter((x) => !was.has(x)), removed: [...was].filter((x) => !now.has(x)) };
+}
+
+/**
+ * Teachers only: creates an assignment, or changes one of theirs, and who it's given to (students
+ * and classes). Returns its id.
+ */
 export async function saveAssignment(draft: AssignmentDraft, id?: string): Promise<string> {
   const fields = {
     title: draft.title,
@@ -82,28 +113,61 @@ export async function saveAssignment(draft: AssignmentDraft, id?: string): Promi
       const { id: newId } = check(
         await supabase.from('assignments').insert({ ...fields, teacher_id: teacher }).select('id').single(),
       );
-      const given = await supabase
-        .from('assignment_students')
-        .insert(draft.studentIds.map((student_id) => ({ assignment_id: newId, student_id })));
-      if (given.error) {
+      try {
+        if (draft.studentIds.length > 0) {
+          check(
+            await supabase
+              .from('assignment_students')
+              .insert(draft.studentIds.map((student_id) => ({ assignment_id: newId, student_id }))),
+          );
+        }
+        if (draft.classIds.length > 0) {
+          check(
+            await supabase
+              .from('assignment_classes')
+              .insert(draft.classIds.map((class_id) => ({ assignment_id: newId, class_id }))),
+          );
+        }
+      } catch (err) {
         // Don't leave behind an assignment nobody has.
         await supabase.from('assignments').delete().eq('id', newId);
-        check(given);
+        throw err;
       }
       return newId;
     }
 
     check(await supabase.from('assignments').update(fields).eq('id', id).select('id').single());
-    const current = check(await supabase.from('assignment_students').select('student_id').eq('assignment_id', id));
-    const before = new Set(current.map((row) => row.student_id));
-    const after = new Set(draft.studentIds);
-    const added = draft.studentIds.filter((student) => !before.has(student));
-    const removed = [...before].filter((student) => !after.has(student));
-    if (added.length > 0) {
-      check(await supabase.from('assignment_students').insert(added.map((student_id) => ({ assignment_id: id, student_id }))));
+
+    const currentStudents = check(await supabase.from('assignment_students').select('student_id').eq('assignment_id', id));
+    const students = changes(
+      currentStudents.map((row) => row.student_id),
+      draft.studentIds,
+    );
+    if (students.added.length > 0) {
+      check(
+        await supabase
+          .from('assignment_students')
+          .insert(students.added.map((student_id) => ({ assignment_id: id, student_id }))),
+      );
     }
-    if (removed.length > 0) {
-      check(await supabase.from('assignment_students').delete().eq('assignment_id', id).in('student_id', removed));
+    if (students.removed.length > 0) {
+      check(await supabase.from('assignment_students').delete().eq('assignment_id', id).in('student_id', students.removed));
+    }
+
+    const currentClasses = check(await supabase.from('assignment_classes').select('class_id').eq('assignment_id', id));
+    const classes = changes(
+      currentClasses.map((row) => row.class_id),
+      draft.classIds,
+    );
+    if (classes.added.length > 0) {
+      check(
+        await supabase
+          .from('assignment_classes')
+          .insert(classes.added.map((class_id) => ({ assignment_id: id, class_id }))),
+      );
+    }
+    if (classes.removed.length > 0) {
+      check(await supabase.from('assignment_classes').delete().eq('assignment_id', id).in('class_id', classes.removed));
     }
     return id;
   } finally {

@@ -14,6 +14,7 @@ const draft: AssignmentFormDraft = {
   timeLimitSec: 30,
   dueOn: '2026-11-18',
   studentIds: ['an', 'binh'],
+  classIds: ['hsk1'],
   savedAt,
 };
 
@@ -38,6 +39,7 @@ describe('isBlank', () => {
       { timeLimitSec: 30 },
       { dueOn: '2026-11-18' },
       { studentIds: ['an'] },
+      { classIds: ['hsk1'] },
     ]) {
       expect(isBlank({ ...blank, ...filled })).toBe(false);
     }
@@ -70,23 +72,33 @@ describe('sanitizeDraft', () => {
       timeLimitSec: 5,
       dueOn: 'tomorrow',
       studentIds: [null, 'an'],
+      classIds: 'hsk1',
       savedAt,
     });
     expect(sanitized).toEqual({ ...blankFields('co'), title: 'Bài 1', tags: ['động vật'], studentIds: ['an'], savedAt });
+  });
+
+  it('reads drafts saved before there were classes', () => {
+    const { classIds: _, ...old } = draft;
+    expect(sanitizeDraft(JSON.parse(JSON.stringify(old)))).toEqual({ ...draft, classIds: [] });
   });
 });
 
 describe('fitDraft', () => {
   it('leaves a draft alone when everyone is still here', () => {
-    expect(fitDraft(draft, 'co', ['an', 'binh'])).toEqual(draft);
+    expect(fitDraft(draft, 'co', ['an', 'binh'], ['hsk1', 'hsk2'])).toEqual(draft);
   });
 
   it('drops students who have gone, and falls back to the teacher’s bank', () => {
-    expect(fitDraft(draft, 'co', ['binh'])).toEqual({ ...draft, bank: 'co', studentIds: ['binh'] });
+    expect(fitDraft(draft, 'co', ['binh'], ['hsk1'])).toEqual({ ...draft, bank: 'co', studentIds: ['binh'] });
+  });
+
+  it('drops classes that have been deleted or put away', () => {
+    expect(fitDraft(draft, 'co', ['an', 'binh'], ['hsk2']).classIds).toEqual([]);
   });
 
   it('keeps the teacher’s own bank', () => {
-    expect(fitDraft({ ...draft, bank: 'co' }, 'co', ['an']).bank).toBe('co');
+    expect(fitDraft({ ...draft, bank: 'co' }, 'co', ['an'], []).bank).toBe('co');
   });
 });
 

@@ -13,6 +13,7 @@ import { formatDuration } from '../lib/time';
 
 export function HomePage() {
   useDocumentTitle('');
+  const { isTeacher } = useAccount();
   const words = useWords();
   const practices = usePractices();
   const tags = useTagCounts(words);
@@ -23,7 +24,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <AssignmentsToDo />
+      {!isTeacher && <AssignmentsToDo />}
       <section className={cn(panelClass, 'relative overflow-hidden p-6 md:p-10')}>
         <span
           aria-hidden

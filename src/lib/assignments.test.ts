@@ -30,6 +30,8 @@ function assignment(extra: Partial<Assignment> = {}): Assignment {
     timeLimitSec: 120,
     dueOn: null,
     studentIds: ['an', 'binh'],
+    directStudentIds: ['an', 'binh'],
+    classIds: [],
     createdAt: at(19),
     ...extra,
   };

@@ -1,13 +1,15 @@
 import { ChevronRight, ClipboardList, FilePenLine, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { assignmentSummary, AssignmentRow } from '../components/AssignmentList';
-import { buttonClass, EmptyState, MixedText, PageHeader, PageLoader } from '../components/ui';
+import { ClassChip } from '../components/ClassChip';
+import { buttonClass, EmptyState, MixedText, PageHeader, PageLoader, selectClass } from '../components/ui';
 import { useAccount } from '../db/auth';
-import { useAssignmentAttempts, useAssignments } from '../db/hooks';
-import type { Assignment, AssignmentAttempt } from '../db/types';
+import { useAssignmentAttempts, useAssignments, useClasses } from '../db/hooks';
+import type { Assignment, AssignmentAttempt, SchoolClass } from '../db/types';
 import { readDraft, savedLabel, type AssignmentFormDraft } from '../lib/assignmentDraft';
 import { countStatuses, progressByStudent, sortForStudent, studentProgress } from '../lib/assignments';
+import { cn } from '../lib/cn';
 import { useDocumentTitle } from '../lib/hooks';
 
 /** A teacher's assignments with how far their students are, or a student's own assignments. */
@@ -21,14 +23,28 @@ function TeacherAssignments() {
   const me = useAccount().id;
   const assignments = useAssignments();
   const attempts = useAssignmentAttempts();
+  const classes = useClasses();
   const [draft] = useState(() => readDraft(me));
+  const [params, setParams] = useSearchParams();
   const newButton = (
     <Link to="/assignments/new" className={buttonClass('primary')}>
       <Plus /> Giao bài mới
     </Link>
   );
 
-  if (!assignments || !attempts) return <PageLoader />;
+  if (!assignments || !attempts || !classes) return <PageLoader />;
+
+  const classById = new Map(classes.map((c) => [c.id, c]));
+  // Archived classes are only offered if something was given to them.
+  const filterable = classes.filter((c) => c.archivedAt === null || assignments.some((a) => a.classIds.includes(c.id)));
+  const filterClass = filterable.find((c) => c.id === params.get('class'));
+  const shown = filterClass ? assignments.filter((a) => a.classIds.includes(filterClass.id)) : assignments;
+  const setFilter = (classId: string) => {
+    const next = new URLSearchParams(params);
+    if (classId) next.set('class', classId);
+    else next.delete('class');
+    setParams(next, { replace: true });
+  };
 
   return (
     <>
@@ -43,12 +59,41 @@ function TeacherAssignments() {
           Chọn các từ trong kho của bạn hoặc của một học viên, số từ mỗi lần bốc và thời gian nói, rồi giao cho học viên.
         </EmptyState>
       ) : (
-        <ul className="grid gap-2 md:grid-cols-2">
-          {draft && <DraftRow draft={draft} />}
-          {assignments.map((assignment) => (
-            <TeacherAssignmentRow key={assignment.id} assignment={assignment} attempts={attempts} />
-          ))}
-        </ul>
+        <>
+          {filterable.length > 0 && assignments.length > 0 && (
+            <div className="mb-5">
+              <select
+                aria-label="Lọc theo lớp"
+                value={filterClass?.id ?? ''}
+                onChange={(event) => setFilter(event.target.value)}
+                className={cn(selectClass, 'max-sm:w-full')}
+              >
+                <option value="">Tất cả lớp</option>
+                {filterable.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.archivedAt === null ? c.name : `${c.name} (đã lưu trữ)`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <ul className="grid gap-2 md:grid-cols-2">
+            {draft && !filterClass && <DraftRow draft={draft} />}
+            {shown.map((assignment) => (
+              <TeacherAssignmentRow
+                key={assignment.id}
+                assignment={assignment}
+                attempts={attempts}
+                classes={assignment.classIds.flatMap((id) => classById.get(id) ?? [])}
+              />
+            ))}
+          </ul>
+          {filterClass && shown.length === 0 && (
+            <p className="rounded-3xl border border-dashed border-line px-6 py-12 text-center text-muted">
+              Chưa giao bài nào cho lớp {filterClass.name}.
+            </p>
+          )}
+        </>
       )}
     </>
   );
@@ -81,7 +126,14 @@ function DraftRow({ draft }: { draft: AssignmentFormDraft }) {
   );
 }
 
-function TeacherAssignmentRow({ assignment, attempts }: { assignment: Assignment; attempts: AssignmentAttempt[] }) {
+interface TeacherAssignmentRowProps {
+  assignment: Assignment;
+  attempts: AssignmentAttempt[];
+  /** The classes it's given to. */
+  classes: SchoolClass[];
+}
+
+function TeacherAssignmentRow({ assignment, attempts, classes }: TeacherAssignmentRowProps) {
   const counts = countStatuses(progressByStudent(assignment, attempts).values());
   const total = assignment.studentIds.length;
   return (
@@ -94,6 +146,13 @@ function TeacherAssignmentRow({ assignment, attempts }: { assignment: Assignment
           <MixedText>{assignment.title}</MixedText>
         </Link>
         <p className="py-0.5 text-sm text-muted">{assignmentSummary(assignment)}</p>
+        {classes.length > 0 && (
+          <p className="mt-1 flex flex-wrap gap-1">
+            {classes.map((c) => (
+              <ClassChip key={c.id} name={c.name} archived={c.archivedAt !== null} />
+            ))}
+          </p>
+        )}
         <div className="mt-2 flex items-center gap-3">
           <div
             role="progressbar"
