@@ -96,10 +96,13 @@ export function clearQueries(): void {
   entries.clear();
 }
 
-// Coming back to the app (or back online), pick up changes made on other devices.
+// Coming back to the app (or back online), pick up changes made on other devices. `focus` as well
+// as `visibilitychange`, so a window alongside another (a teacher watching a student practise, say)
+// refreshes when clicked into, not only when its tab was hidden and shown again.
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') invalidate();
   });
+  window.addEventListener('focus', () => invalidate());
   window.addEventListener('online', () => invalidate());
 }
