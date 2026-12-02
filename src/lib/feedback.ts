@@ -1,4 +1,4 @@
-import type { FeedbackComment, PracticeReview } from '../db/types';
+import type { CommentSubject, FeedbackComment, FeedbackReview } from '../db/types';
 
 /** The lines of a session's notes that can be quoted: trimmed, without the empty ones. */
 export function noteLines(notes: string): string[] {
@@ -67,7 +67,7 @@ export function quoteCounts(comments: readonly FeedbackComment[]): Map<string, n
 export function needsFeedback(
   practice: { ownerId: string; notes: string },
   comments: readonly FeedbackComment[],
-  review: Pick<PracticeReview, 'reviewedAt'> | undefined,
+  review: Pick<FeedbackReview, 'reviewedAt'> | undefined,
 ): boolean {
   const fromStudent = comments.filter((c) => c.authorId === practice.ownerId && !c.byTeacher);
   if (!practice.notes.trim() && fromStudent.length === 0) return false;
@@ -94,11 +94,11 @@ export interface WaitingSession<P> {
 export function waitingForFeedback<P extends { ownerId: string; id: string; notes: string; endedAt: number }>(
   practices: readonly P[],
   comments: readonly FeedbackComment[],
-  reviews: readonly PracticeReview[],
+  reviews: readonly FeedbackReview[],
   teacherIds: ReadonlySet<string>,
 ): WaitingSession<P>[] {
   const byPractice = groupComments(comments);
-  const reviewed = new Map(reviews.map((r) => [subjectKey('practice', r.practiceOwnerId, r.practiceId), r]));
+  const reviewed = reviewsByKey(reviews);
   const waiting: WaitingSession<P>[] = [];
   for (const practice of practices) {
     if (teacherIds.has(practice.ownerId)) continue;
@@ -109,4 +109,53 @@ export function waitingForFeedback<P extends { ownerId: string; id: string; note
     waiting.push({ practice, comments: own, lastActivity: Math.max(practice.endedAt, ...fromStudent) });
   }
   return waiting.sort((a, b) => b.lastActivity - a.lastActivity);
+}
+
+/** The latest "looked at" time for each session or word (see `subjectKey`). */
+function reviewsByKey(reviews: readonly FeedbackReview[]): Map<string, FeedbackReview> {
+  return new Map(reviews.map((r) => [subjectKey(r.subject, r.ownerId, r.subjectId), r]));
+}
+
+/** Whether the student has written something on a thread no teacher has answered or looked at since. */
+export function awaitingTeacher(
+  ownerId: string,
+  comments: readonly FeedbackComment[],
+  review: Pick<FeedbackReview, 'reviewedAt'> | undefined,
+): boolean {
+  const lastTeacher = Math.max(review?.reviewedAt ?? -Infinity, ...comments.filter((c) => c.byTeacher).map((c) => c.createdAt));
+  return comments.some((c) => c.authorId === ownerId && !c.byTeacher && c.createdAt > lastTeacher);
+}
+
+/** A student's message waiting for a teacher: the latest, and how many since the last teacher touched it. */
+export interface StudentReply {
+  subject: CommentSubject;
+  ownerId: string;
+  subjectId: string;
+  /** The student's most recent message. */
+  latest: FeedbackComment;
+  /** How many of the student's messages are unanswered. */
+  count: number;
+}
+
+/**
+ * Across every student, the sessions and words where the student has written something a teacher
+ * hasn't answered or marked looked at since. Teachers' own are left out. Latest first.
+ */
+export function newStudentReplies(
+  comments: readonly FeedbackComment[],
+  reviews: readonly FeedbackReview[],
+  teacherIds: ReadonlySet<string>,
+): StudentReply[] {
+  const reviewed = reviewsByKey(reviews);
+  const replies: StudentReply[] = [];
+  for (const group of groupComments(comments).values()) {
+    const { subject, ownerId, subjectId } = group[0];
+    if (teacherIds.has(ownerId)) continue;
+    const review = reviewed.get(subjectKey(subject, ownerId, subjectId));
+    if (!awaitingTeacher(ownerId, group, review)) continue;
+    const lastTeacher = Math.max(review?.reviewedAt ?? -Infinity, ...group.filter((c) => c.byTeacher).map((c) => c.createdAt));
+    const fromStudent = group.filter((c) => c.authorId === ownerId && !c.byTeacher && c.createdAt > lastTeacher);
+    replies.push({ subject, ownerId, subjectId, latest: fromStudent[fromStudent.length - 1], count: fromStudent.length });
+  }
+  return replies.sort((a, b) => b.latest.createdAt - a.latest.createdAt);
 }

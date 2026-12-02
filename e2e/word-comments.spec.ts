@@ -26,6 +26,7 @@ test('a teacher comments on a word in a student’s bank, and the student reads 
   await expect(teacher.getByRole('heading', { name })).toBeVisible();
   await teacher.getByRole('link', { name: /学校/ }).click();
   await expect(teacher.getByRole('heading', { name: '学校' })).toBeVisible();
+  const wordUrl = teacher.url();
   await teacher.getByLabel('Nhận xét mới').fill('Thanh điệu: xuéxiào, không phải xuēxiao.');
   await teacher.getByRole('button', { name: 'Gửi nhận xét' }).click();
   const thread = teacher.getByRole('list', { name: 'Các nhận xét' });
@@ -55,7 +56,15 @@ test('a teacher comments on a word in a student’s bank, and the student reads 
   await page.goto('/#/words');
   await expect(items(page).filter({ hasText: '学校' })).toContainText('2 nhận xét');
 
+  // The teacher is notified: the home page shows a "Trả lời mới từ học viên" section.
+  await open(teacher, '/');
+  await expect(teacher.getByRole('region', { name: /Trả lời mới từ học viên/ })).toBeVisible();
+
+  // On the word, the reply shows and the review control offers to mark it seen; doing so clears it.
+  await teacher.goto(wordUrl);
   await teacher.reload();
   await expect(thread).toContainText('Em cảm ơn thầy ạ!');
+  await teacher.getByRole('button', { name: 'Đánh dấu đã xem' }).click();
+  await expect(teacher.getByRole('button', { name: 'Bỏ đánh dấu' })).toBeVisible();
   await teacher.context().close();
 });

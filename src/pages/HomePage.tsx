@@ -5,7 +5,16 @@ import { AssignmentRow } from '../components/AssignmentList';
 import { buttonClass, MixedText, PageLoader, panelClass } from '../components/ui';
 import { WordCard } from '../components/WordCard';
 import { useAccount } from '../db/auth';
-import { useAssignmentAttempts, useAssignments, useComments, usePractices, useTagCounts, useWordComments, useWords } from '../db/hooks';
+import {
+  useAssignmentAttempts,
+  useAssignments,
+  useComments,
+  useNewReplies,
+  usePractices,
+  useTagCounts,
+  useWordComments,
+  useWords,
+} from '../db/hooks';
 import type { PracticeLog, Word } from '../db/types';
 import { sortForStudent, studentProgress } from '../lib/assignments';
 import { cn } from '../lib/cn';
@@ -26,6 +35,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-8 md:space-y-10">
+      {isTeacher && <NewReplies />}
       <NewFeedback practices={practices} words={words} />
       {!isTeacher && <AssignmentsToDo />}
       <section className={cn(panelClass, 'relative overflow-hidden p-6 md:p-10')}>
@@ -98,6 +108,50 @@ export function HomePage() {
 }
 
 const SHOWN_FEEDBACK = 3;
+
+/** Teachers only: students' recent replies no teacher has answered yet; nothing when there are none. */
+function NewReplies() {
+  const replies = useNewReplies();
+  if (!replies || replies.length === 0) return null;
+
+  return (
+    <section aria-labelledby="new-replies-heading">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 id="new-replies-heading" className="text-lg font-semibold">
+          Trả lời mới từ học viên <span className="font-normal text-muted">({replies.length})</span>
+        </h2>
+        <Link to="/feedback" className="text-sm font-medium text-accent-ink hover:underline">
+          Cần nhận xét
+        </Link>
+      </div>
+      <ul className="grid gap-2 md:grid-cols-2">
+        {replies.slice(0, SHOWN_FEEDBACK).map((reply) => (
+          <li
+            key={`${reply.subject}/${reply.ownerId}/${reply.subjectId}`}
+            className="group relative flex items-center gap-3 rounded-2xl border border-accent/30 bg-card p-4 shadow-xs transition hover:border-accent/60"
+          >
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-ink">
+              <MessageSquare className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <Link
+                to={reply.to}
+                className="font-semibold after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
+              >
+                {reply.studentName} · <MixedText>{reply.label}</MixedText>
+              </Link>
+              <p className="line-clamp-2 py-0.5 text-sm text-muted">
+                <MixedText>{reply.latest.body}</MixedText>
+              </p>
+              {reply.count > 1 && <p className="text-xs text-muted">{reply.count} trả lời mới</p>}
+            </div>
+            <ChevronRight className="size-5 shrink-0 text-faint transition group-hover:translate-x-0.5" />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Comments others left on the signed-in account's sessions or words, until they're read. */
 function NewFeedback({ practices, words }: { practices: PracticeLog[]; words: Word[] }) {

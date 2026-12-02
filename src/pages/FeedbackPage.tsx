@@ -69,7 +69,7 @@ function FeedbackInbox() {
     if (!marked) return;
     setUndoing(true);
     try {
-      await unmarkReviewed(marked.ownerId, marked.practiceId);
+      await unmarkReviewed('practice', marked.ownerId, marked.practiceId);
       setMarked(null);
     } catch (err) {
       toast(err instanceof Error ? `Không hoàn tác được: ${err.message}` : 'Không hoàn tác được.');
@@ -182,7 +182,7 @@ function InboxRow({ item, name, classes, assignmentTitle, onMarked }: InboxRowPr
   const mark = async () => {
     setBusy(true);
     try {
-      await markReviewed(practice.ownerId, practice.id);
+      await markReviewed('practice', practice.ownerId, practice.id);
       onMarked();
     } catch (err) {
       toast(err instanceof Error ? `Không lưu được: ${err.message}` : 'Không lưu được.');

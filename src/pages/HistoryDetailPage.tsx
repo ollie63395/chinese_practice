@@ -1,16 +1,16 @@
-import { CheckCheck, Mic, SearchX, Trash2, Undo2 } from 'lucide-react';
+import { Mic, SearchX, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useConfirm, useToast } from '../components/feedback';
 import { FeedbackThread } from '../components/FeedbackThread';
 import { NotesWithQuotes } from '../components/NotesWithQuotes';
 import { PracticeWordList } from '../components/PracticeWordList';
+import { ReviewStatus } from '../components/ReviewStatus';
 import { buttonClass, EmptyState, PageHeader, PageLoader, panelClass } from '../components/ui';
 import { useAccount } from '../db/auth';
-import { markReviewed, unmarkReviewed } from '../db/feedback';
 import { useComments, useFreshComments, usePractice, useProfile, useReviews, useWords } from '../db/hooks';
 import { deletePractice } from '../db/practices';
-import type { FeedbackComment, PracticeLog, PracticeReview } from '../db/types';
+import type { FeedbackComment } from '../db/types';
 import { cn } from '../lib/cn';
 import { needsFeedback } from '../lib/feedback';
 import { useDocumentTitle } from '../lib/hooks';
@@ -39,7 +39,7 @@ export function HistoryDetailPage() {
   const ownerProfile = useProfile(owner);
   const allComments = useComments(owner);
   const comments = allComments?.filter((c) => c.subjectId === id);
-  const reviews = useReviews(isTeacher ? owner : null);
+  const reviews = useReviews('practice', isTeacher ? owner : null);
   const [quote, setQuote] = useState<string | null>(null);
   const fresh = useFreshComments('practice', !readOnly && log ? log.id : null, comments, me);
 
@@ -146,7 +146,14 @@ export function HistoryDetailPage() {
       />
 
       {isTeacher && readOnly && comments && reviews && (
-        <ReviewStatus log={log} owner={owner} comments={comments} review={reviews.find((r) => r.practiceId === log.id)} />
+        <ReviewStatus
+          subject="practice"
+          ownerId={owner}
+          id={log.id}
+          comments={comments}
+          review={reviews.find((r) => r.subjectId === log.id)}
+          waiting={needsFeedback({ ownerId: owner, notes: log.notes }, comments, reviews.find((r) => r.subjectId === log.id))}
+        />
       )}
 
       {!readOnly && (
@@ -172,64 +179,3 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-interface ReviewStatusProps {
-  log: PracticeLog;
-  owner: string;
-  comments: readonly FeedbackComment[];
-  review: PracticeReview | undefined;
-}
-
-/** Teachers only: marks a student's session as needing no feedback, or undoes that. */
-function ReviewStatus({ log, owner, comments, review }: ReviewStatusProps) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const waiting = needsFeedback({ ownerId: owner, notes: log.notes }, comments, review);
-  const lastTeacherComment = Math.max(-Infinity, ...comments.filter((c) => c.byTeacher).map((c) => c.createdAt));
-  const markedLast = !waiting && review !== undefined && review.reviewedAt >= lastTeacherComment;
-  if (!waiting && !markedLast) return null;
-
-  const run = async (action: () => Promise<void>, done: string) => {
-    setBusy(true);
-    try {
-      await action();
-      toast(done);
-    } catch (err) {
-      toast(err instanceof Error ? `Không lưu được: ${err.message}` : 'Không lưu được.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
-      {waiting ? (
-        <>
-          <span>Buổi này không cần nhận xét?</span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void run(() => markReviewed(owner, log.id), 'Đã đánh dấu đã xem')}
-            className={buttonClass('secondary', 'sm')}
-          >
-            <CheckCheck /> Đánh dấu đã xem
-          </button>
-        </>
-      ) : (
-        <>
-          <span className="inline-flex items-center gap-1.5">
-            <CheckCheck className="size-4 text-good" aria-hidden /> Đã đánh dấu đã xem
-            {review && ` ${formatDay(review.reviewedAt).toLowerCase()} lúc ${formatTime(review.reviewedAt)}`}.
-          </span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void run(() => unmarkReviewed(owner, log.id), 'Đã bỏ đánh dấu')}
-            className={buttonClass('ghost', 'sm')}
-          >
-            <Undo2 /> Bỏ đánh dấu
-          </button>
-        </>
-      )}
-    </div>
-  );
-}

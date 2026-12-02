@@ -65,10 +65,13 @@ export interface FeedbackComment {
   createdAt: number;
 }
 
-/** A teacher marked a session as looked at, without commenting. */
-export interface PracticeReview {
-  practiceOwnerId: string;
-  practiceId: string;
+/** A teacher marked a session or word as looked at, without commenting. */
+export interface FeedbackReview {
+  subject: CommentSubject;
+  /** Whose session or word it's on. */
+  ownerId: string;
+  /** The session's or word's id. */
+  subjectId: string;
   reviewedBy: string | null;
   reviewedAt: number;
 }

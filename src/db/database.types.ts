@@ -456,6 +456,50 @@ export type Database = {
           },
         ];
       };
+      word_reviews: {
+        Row: {
+          reviewed_at: string;
+          reviewed_by: string | null;
+          word_id: string;
+          word_owner_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          reviewed_at?: string;
+          reviewed_by?: string | null;
+          word_id: string;
+          word_owner_id: string;
+        };
+        Update: {
+          reviewed_at?: string;
+          reviewed_by?: string | null;
+          word_id?: string;
+          word_owner_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "word_reviews_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "account_summaries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "word_reviews_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "word_reviews_word_owner_id_word_id_fkey";
+            columns: ["word_owner_id", "word_id"];
+            isOneToOne: true;
+            referencedRelation: "words";
+            referencedColumns: ["owner_id", "id"];
+          },
+        ];
+      };
       words: {
         Row: {
           created_at: string;

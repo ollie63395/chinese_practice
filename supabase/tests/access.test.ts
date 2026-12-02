@@ -515,6 +515,22 @@ describe('feedback on words', () => {
     expect(seen.find((c) => !c.by_teacher)?.seen_at).toBeNull();
   });
 
+  it('can be marked looked at only by teachers, as themselves', async () => {
+    const review = { word_owner_id: an.id, word_id: 'shared', reviewed_at: new Date().toISOString() };
+    const byStudent = await an.client.from('word_reviews').insert({ ...review, reviewed_by: an.id });
+    expect(byStudent.error?.code).toBe('42501');
+
+    const upsert = (client: SupabaseClient, reviewed_by: string) =>
+      client.from('word_reviews').upsert({ ...review, reviewed_by }, { onConflict: 'word_owner_id,word_id' });
+    expect((await upsert(co.client, co.id)).error).toBeNull();
+    expect((await upsert(co.client, binh.id)).error?.code).toBe('42501');
+
+    expect((await an.client.from('word_reviews').select('*')).data).toEqual([]);
+    expect((await co.client.from('word_reviews').select('reviewed_by').eq('word_owner_id', an.id)).data).toEqual([
+      { reviewed_by: co.id },
+    ]);
+  });
+
   it('goes with its word', async () => {
     // Give An a throwaway word, comment on it, then delete the word.
     expect((await an.client.from('words').insert(word('gone'))).error).toBeNull();
@@ -561,6 +577,7 @@ describe('without signing in', () => {
       'practice_comments',
       'practice_reviews',
       'word_comments',
+      'word_reviews',
     ]) {
       const { data } = await anonymous.from(table).select('*');
       expect(data ?? []).toEqual([]);

@@ -1,11 +1,13 @@
 import { SearchX } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { FeedbackThread } from '../components/FeedbackThread';
+import { ReviewStatus } from '../components/ReviewStatus';
 import { buttonClass, EmptyState, hanziSizeClass, MixedText, PageHeader, PageLoader, panelClass, TagChip } from '../components/ui';
 import { WordImage } from '../components/WordImage';
 import { useAccount } from '../db/auth';
-import { useFreshComments, useProfile, useWordComments, useWords } from '../db/hooks';
+import { useFreshComments, useProfile, useReviews, useWordComments, useWords } from '../db/hooks';
 import { cn } from '../lib/cn';
+import { awaitingTeacher } from '../lib/feedback';
 import { useDocumentTitle } from '../lib/hooks';
 import { NotFoundPage } from './ErrorPages';
 
@@ -23,6 +25,8 @@ function StudentWordView({ ownerId, id }: { ownerId: string; id: string }) {
   const profile = useProfile(ownerId);
   const allComments = useWordComments(ownerId);
   const comments = allComments?.filter((c) => c.subjectId === id);
+  const reviews = useReviews('word', ownerId);
+  const review = reviews?.find((r) => r.subjectId === id);
   useDocumentTitle(word ? word.word : 'Từ vựng');
   // The teacher isn't the owner, so nothing is marked read here.
   const fresh = useFreshComments('word', null, comments, me);
@@ -83,6 +87,17 @@ function StudentWordView({ ownerId, id }: { ownerId: string; id: string }) {
       </section>
 
       <FeedbackThread target={{ subject: 'word', ownerId, id }} comments={comments} quote={null} onQuoteChange={() => {}} fresh={fresh} />
+
+      {comments && reviews && (
+        <ReviewStatus
+          subject="word"
+          ownerId={ownerId}
+          id={id}
+          comments={comments}
+          review={review}
+          waiting={awaitingTeacher(ownerId, comments, review)}
+        />
+      )}
     </>
   );
 }

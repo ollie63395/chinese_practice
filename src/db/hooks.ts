@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { unreadFor, waitingForFeedback } from '../lib/feedback';
+import { newStudentReplies, unreadFor, waitingForFeedback, type StudentReply } from '../lib/feedback';
 import { countTags } from '../lib/tags';
+import { formatDay, formatTime } from '../lib/time';
 import { fetchAssignmentAttempts, fetchAssignments } from './assignments';
 import { useAccount } from './auth';
 import { fetchClasses } from './classes';
@@ -68,9 +69,10 @@ export function useWordComments(ownerId?: string) {
   return useQuery(`${owner}/word-comments`, () => fetchComments('word', owner));
 }
 
-/** Teachers only: an account's sessions marked as looked at. `null` key skips loading (for students). */
-export function useReviews(ownerId: string | null) {
-  return useQuery(ownerId === null ? null : `${ownerId}/reviews`, () => fetchReviews(ownerId ?? ''));
+/** Teachers only: an account's sessions or words marked as looked at. `null` skips loading (students). */
+export function useReviews(subject: CommentSubject, ownerId: string | null) {
+  const key = subject === 'word' ? 'word-reviews' : 'reviews';
+  return useQuery(ownerId === null ? null : `${ownerId}/${key}`, () => fetchReviews(subject, ownerId ?? ''));
 }
 
 /** How far back the teacher's list of sessions waiting for feedback looks. */
@@ -98,6 +100,48 @@ export function useFeedbackWaiting(enabled = true) {
     if (!queue || !accounts) return undefined;
     const teachers = new Set(accounts.filter((a) => a.role === 'teacher').map((a) => a.id));
     return waitingForFeedback(queue.practices, queue.comments, queue.reviews, teachers);
+  }, [queue, accounts]);
+}
+
+/** A student's unanswered reply, with what a teacher needs to show and open it. */
+export interface NewReplyItem extends StudentReply {
+  studentName: string;
+  /** "Buổi luyện …" or "Từ 学校". */
+  label: string;
+  /** Where the teacher opens the thread. */
+  to: string;
+}
+
+/**
+ * Teachers only: students' recent sessions and words with a reply no teacher has answered yet,
+ * latest first. `undefined` while loading, and always for students (`enabled` false).
+ */
+export function useNewReplies(enabled = true): NewReplyItem[] | undefined {
+  const queue = useFeedbackQueue(enabled);
+  const accounts = useQuery(enabled ? 'accounts' : null, fetchAccountSummaries);
+  return useMemo(() => {
+    if (!queue || !accounts) return undefined;
+    const teachers = new Set(accounts.filter((a) => a.role === 'teacher').map((a) => a.id));
+    const names = new Map(accounts.map((a) => [a.id, a.displayName]));
+    const startedAt = new Map(queue.practices.map((p) => [p.id, p.startedAt]));
+    const wordText = new Map(queue.words.map((w) => [`${w.ownerId}/${w.id}`, w.word]));
+    return newStudentReplies(queue.comments, queue.reviews, teachers).map((reply) => {
+      const onWord = reply.subject === 'word';
+      const word = onWord ? wordText.get(`${reply.ownerId}/${reply.subjectId}`) : undefined;
+      const started = startedAt.get(reply.subjectId);
+      return {
+        ...reply,
+        studentName: names.get(reply.ownerId) ?? 'Học viên',
+        label: onWord
+          ? word
+            ? `Từ ${word}`
+            : 'Một từ'
+          : started === undefined
+            ? 'Buổi luyện nói'
+            : `Buổi luyện ${formatDay(started).toLowerCase()} lúc ${formatTime(started)}`,
+        to: onWord ? `/students/${reply.ownerId}/words/${reply.subjectId}` : `/students/${reply.ownerId}/history/${reply.subjectId}`,
+      };
+    });
   }, [queue, accounts]);
 }
 

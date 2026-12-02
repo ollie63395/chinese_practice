@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { FeedbackComment } from '../db/types';
-import { feedbackCounts, groupComments, needsFeedback, noteLines, quoteCounts, unreadFor, waitingForFeedback } from './feedback';
+import {
+  awaitingTeacher,
+  feedbackCounts,
+  groupComments,
+  needsFeedback,
+  newStudentReplies,
+  noteLines,
+  quoteCounts,
+  unreadFor,
+  waitingForFeedback,
+} from './feedback';
 
 let next = 0;
 
@@ -125,10 +135,45 @@ describe('waitingForFeedback', () => {
     const waiting = waitingForFeedback(
       [old, recent, answered, looked, empty, teachers],
       [question, comment({ subjectId: 'p2' })],
-      [{ practiceOwnerId: 'an', practiceId: 'p3', reviewedBy: 'co', reviewedAt: 4500 }],
+      [{ subject: 'practice', ownerId: 'an', subjectId: 'p3', reviewedBy: 'co', reviewedAt: 4500 }],
       new Set(['co']),
     );
     expect(waiting.map((w) => w.practice)).toEqual([old, recent]);
     expect(waiting[0]).toMatchObject({ comments: [question], lastActivity: 2500 });
+  });
+});
+
+describe('awaitingTeacher', () => {
+  it('is true only when the student wrote after the last teacher comment or review', () => {
+    const teacherFirst = [comment({ createdAt: 1000 }), reply({ createdAt: 2000 })];
+    expect(awaitingTeacher('an', teacherFirst, undefined)).toBe(true);
+    expect(awaitingTeacher('an', teacherFirst, { reviewedAt: 3000 })).toBe(false);
+    expect(awaitingTeacher('an', [...teacherFirst, comment({ createdAt: 3000 })], undefined)).toBe(false);
+  });
+
+  it('is false when only the teacher has written', () => {
+    expect(awaitingTeacher('an', [comment()], undefined)).toBe(false);
+  });
+});
+
+describe('newStudentReplies', () => {
+  it('collects unanswered student messages on words and sessions, latest first', () => {
+    const onSession = reply({ subject: 'practice', subjectId: 'p1', createdAt: 2000 });
+    const onWord = reply({ subject: 'word', subjectId: 'w1', createdAt: 3000 });
+    const answered = reply({ subject: 'word', subjectId: 'w2', createdAt: 1000 });
+    const teacherAnswer = comment({ subject: 'word', subjectId: 'w2', createdAt: 1500 });
+    const onTeacher = reply({ ownerId: 'co', subject: 'word', subjectId: 'w9', createdAt: 9000 });
+    const replies = newStudentReplies([onSession, onWord, answered, teacherAnswer, onTeacher], [], new Set(['co']));
+    expect(replies.map((r) => [r.subject, r.subjectId])).toEqual([
+      ['word', 'w1'],
+      ['practice', 'p1'],
+    ]);
+    expect(replies[0]).toMatchObject({ ownerId: 'an', latest: onWord, count: 1 });
+  });
+
+  it('drops anything a teacher has marked looked at since', () => {
+    const r = reply({ subject: 'word', subjectId: 'w1', createdAt: 2000 });
+    const reviews = [{ subject: 'word' as const, ownerId: 'an', subjectId: 'w1', reviewedBy: 'co', reviewedAt: 3000 }];
+    expect(newStudentReplies([r], reviews, new Set(['co']))).toEqual([]);
   });
 });
