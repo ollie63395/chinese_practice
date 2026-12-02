@@ -163,7 +163,7 @@ export function WordBrowser({ words, readOnly, linkTo, feedback, onDeleteMany, o
         </div>
 
         {tags.length > 0 && (
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
             <FilterChip active={!tag} onClick={() => update({ tag: null })}>
               Tất cả <span className="opacity-70">{words.length}</span>
             </FilterChip>
@@ -176,7 +176,7 @@ export function WordBrowser({ words, readOnly, linkTo, feedback, onDeleteMany, o
         )}
 
         {batches.length > 0 && (
-          <div role="group" aria-label="Chọn cả một lần nhập" className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1">
+          <div role="group" aria-label="Chọn cả một lần nhập" className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
             <span className="shrink-0 text-sm text-muted">Chọn cả lần nhập:</span>
             {batches.map((batch) => {
               const all = batch.words.every((w) => selected.has(w.id));

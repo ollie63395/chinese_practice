@@ -50,7 +50,8 @@ const fieldClass = cn(
 
 export const inputClass = cn(fieldClass, 'w-full');
 
-export const selectClass = cn(fieldClass, 'cursor-pointer pr-9');
+// A custom chevron (see .select-chevron) so its inset matches the field's left padding.
+export const selectClass = cn(fieldClass, 'cursor-pointer appearance-none pr-9 select-chevron');
 
 export const panelClass = 'rounded-3xl border border-line bg-card shadow-xs';
 
