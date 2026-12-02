@@ -21,7 +21,7 @@ export function TeacherTabs() {
     { to: '/feedback', label: 'Cần nhận xét', icon: MessageSquare, count: waiting?.length },
   ];
   return (
-    <nav aria-label="Quản lý học viên" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
+    <nav aria-label="Quản lý học viên" className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {tabs.map(({ to, label, icon: Icon, count }) => {
         const active = pathname === to || pathname.startsWith(`${to}/`);
         return (
