@@ -43,7 +43,7 @@ export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSi
 
 // No width here: classes are joined, not merged, so a width added later wouldn't reliably win.
 const fieldClass = cn(
-  'rounded-xl border border-line bg-card px-3.5 py-2.5 text-ink shadow-xs transition placeholder:text-faint',
+  'rounded-xl border border-line bg-card px-5 py-2.5 text-ink shadow-xs transition placeholder:text-faint',
   'focus:border-accent focus:ring-3 focus:ring-accent/15 focus:outline-none',
   'aria-invalid:border-danger aria-invalid:ring-danger/15',
 );
@@ -51,7 +51,7 @@ const fieldClass = cn(
 export const inputClass = cn(fieldClass, 'w-full');
 
 // A custom chevron (see .select-chevron) so its inset matches the field's left padding.
-export const selectClass = cn(fieldClass, 'cursor-pointer appearance-none pr-9 select-chevron');
+export const selectClass = cn(fieldClass, 'cursor-pointer appearance-none pr-10 select-chevron');
 
 export const panelClass = 'rounded-3xl border border-line bg-card shadow-xs';
 
