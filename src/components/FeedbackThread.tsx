@@ -1,31 +1,34 @@
 import { MessageSquare, Quote, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAccount } from '../db/auth';
-import { addComment, deleteComment } from '../db/feedback';
-import type { PracticeComment } from '../db/types';
+import { addComment, deleteComment, type CommentTarget } from '../db/feedback';
+import type { FeedbackComment } from '../db/types';
 import { cn } from '../lib/cn';
 import { formatDay, formatTime } from '../lib/time';
 import { useConfirm, useToast } from './feedback';
 import { buttonClass, ErrorNotice, inputClass, MixedText, panelClass } from './ui';
 
+/** What each kind of thread is about, for the box's wording. */
+const NOUN: Record<CommentTarget['subject'], string> = { practice: 'bài nói', word: 'từ này' };
+
 interface FeedbackThreadProps {
-  /** Whose session it is. */
-  ownerId: string;
-  practiceId: string;
-  /** The session's comments, oldest first; `undefined` while loading. */
-  comments: readonly PracticeComment[] | undefined;
-  /** The line of the notes the new comment is about. */
+  /** The session or word the thread is on. */
+  target: CommentTarget;
+  /** The comments on it, oldest first; `undefined` while loading. */
+  comments: readonly FeedbackComment[] | undefined;
+  /** The line of the notes the new comment is about (sessions only). */
   quote: string | null;
   onQuoteChange: (quote: string | null) => void;
-  /** Comments to mark as new: those the owner hadn't read when they opened the session. */
+  /** Comments to mark as new: those the owner hadn't read when they opened it. */
   fresh?: ReadonlySet<string>;
 }
 
-/** The comments under a practice session, and a box to add one. */
-export function FeedbackThread({ ownerId, practiceId, comments, quote, onQuoteChange, fresh }: FeedbackThreadProps) {
+/** The comments under a practice session or a word, and a box to add one. */
+export function FeedbackThread({ target, comments, quote, onQuoteChange, fresh }: FeedbackThreadProps) {
   const { id: me, isTeacher } = useAccount();
-  const isOwner = me === ownerId;
+  const isOwner = me === target.ownerId;
   const canComment = isOwner || isTeacher;
+  const noun = NOUN[target.subject];
 
   return (
     <section aria-labelledby="feedback-heading" className={cn(panelClass, 'mt-6 rounded-2xl p-5')}>
@@ -41,7 +44,7 @@ export function FeedbackThread({ ownerId, practiceId, comments, quote, onQuoteCh
       ) : comments.length === 0 ? (
         <p className="mt-1 text-sm text-muted">
           {isOwner
-            ? 'Giáo viên chưa nhận xét buổi này. Bạn có thể hỏi giáo viên ở đây, chẳng hạn một câu bạn chưa chắc.'
+            ? `Giáo viên chưa nhận xét ${noun}. Bạn có thể hỏi giáo viên ở đây, chẳng hạn một điều bạn chưa chắc.`
             : 'Chưa có nhận xét nào.'}
         </p>
       ) : (
@@ -54,16 +57,17 @@ export function FeedbackThread({ ownerId, practiceId, comments, quote, onQuoteCh
 
       {canComment && (
         <CommentForm
-          ownerId={ownerId}
-          practiceId={practiceId}
+          target={target}
           quote={quote}
           onQuoteChange={onQuoteChange}
           placeholder={
             isOwner
               ? isTeacher
-                ? 'Ghi chú thêm về buổi này…'
-                : 'Trả lời giáo viên, hoặc hỏi về bài nói này…'
-              : 'Nhận xét về ghi chú hoặc bài nói của học viên…'
+                ? `Ghi chú thêm về ${noun}…`
+                : `Trả lời giáo viên, hoặc hỏi về ${noun}…`
+              : target.subject === 'word'
+                ? 'Nhận xét về từ này của học viên…'
+                : 'Nhận xét về ghi chú hoặc bài nói của học viên…'
           }
           submitLabel={isOwner ? 'Gửi' : 'Gửi nhận xét'}
         />
@@ -72,7 +76,7 @@ export function FeedbackThread({ ownerId, practiceId, comments, quote, onQuoteCh
   );
 }
 
-function CommentItem({ comment, mine, fresh }: { comment: PracticeComment; mine: boolean; fresh?: boolean }) {
+function CommentItem({ comment, mine, fresh }: { comment: FeedbackComment; mine: boolean; fresh?: boolean }) {
   const confirm = useConfirm();
   const toast = useToast();
 
@@ -136,15 +140,14 @@ function CommentItem({ comment, mine, fresh }: { comment: PracticeComment; mine:
 }
 
 interface CommentFormProps {
-  ownerId: string;
-  practiceId: string;
+  target: CommentTarget;
   quote: string | null;
   onQuoteChange: (quote: string | null) => void;
   placeholder: string;
   submitLabel: string;
 }
 
-function CommentForm({ ownerId, practiceId, quote, onQuoteChange, placeholder, submitLabel }: CommentFormProps) {
+function CommentForm({ target, quote, onQuoteChange, placeholder, submitLabel }: CommentFormProps) {
   const [body, setBody] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -165,7 +168,7 @@ function CommentForm({ ownerId, practiceId, quote, onQuoteChange, placeholder, s
     if (sending) return;
     setSending(true);
     try {
-      await addComment({ ownerId, practiceId, body: text, quote });
+      await addComment(target, text, quote);
       setBody('');
       setProblem(null);
       onQuoteChange(null);

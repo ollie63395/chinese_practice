@@ -17,6 +17,7 @@ import { HomePage } from './pages/HomePage';
 import { SpeakingPage } from './pages/speaking/SpeakingPage';
 import { StudentPage } from './pages/StudentPage';
 import { StudentsPage } from './pages/StudentsPage';
+import { StudentWordPage } from './pages/StudentWordPage';
 import { WordFormPage } from './pages/WordFormPage';
 import { WordImportPage } from './pages/WordImportPage';
 import { WordsPage } from './pages/WordsPage';
@@ -47,6 +48,7 @@ export function createAppRouter() {
         { path: 'students', element: <StudentsPage /> },
         { path: 'students/:studentId', element: <StudentPage /> },
         { path: 'students/:studentId/history/:id', element: <HistoryDetailPage /> },
+        { path: 'students/:studentId/words/:id', element: <StudentWordPage /> },
         { path: 'classes', element: <ClassesPage /> },
         { path: 'classes/:id', element: <ClassPage /> },
         { path: 'feedback', element: <FeedbackPage /> },

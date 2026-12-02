@@ -465,6 +465,65 @@ describe('feedback on sessions', () => {
   });
 });
 
+describe('feedback on words', () => {
+  // An's shared word, with a comment from the teacher.
+  const onAn = { word_owner_id: '', word_id: 'shared' };
+  let teacherComment: string;
+
+  beforeAll(() => {
+    onAn.word_owner_id = an.id;
+  });
+
+  it('is written by the word’s owner and teachers, not other students', async () => {
+    const fromTeacher = await co.client
+      .from('word_comments')
+      .insert({ ...onAn, body: 'Thanh điệu sai: māo chứ không phải máo.' })
+      .select('*')
+      .single();
+    expect(fromTeacher.error).toBeNull();
+    expect(fromTeacher.data).toMatchObject({ author_id: co.id, author_name: 'Cô Lan', by_teacher: true, seen_at: null });
+    teacherComment = fromTeacher.data!.id;
+
+    const reply = await an.client.from('word_comments').insert({ ...onAn, body: 'Em sửa rồi ạ' }).select('by_teacher').single();
+    expect(reply.data).toEqual({ by_teacher: false });
+
+    const otherStudent = await binh.client.from('word_comments').insert({ ...onAn, body: 'Chen ngang' });
+    expect(otherStudent.error?.code).toBe('42501');
+  });
+
+  it('can’t claim to be from someone else', async () => {
+    const faked = await an.client.from('word_comments').insert({ ...onAn, body: 'x', by_teacher: true, author_name: 'Cô Lan' });
+    expect(faked.error?.code).toBe('42501');
+  });
+
+  it('is read only by the word’s owner and teachers', async () => {
+    expect((await binh.client.from('word_comments').select('id')).data).toEqual([]);
+    expect((await an.client.from('word_comments').select('id').eq('word_id', 'shared')).data).toHaveLength(2);
+    expect((await co.client.from('word_comments').select('id').eq('word_owner_id', an.id)).data).toHaveLength(2);
+  });
+
+  it('can’t be changed, and is deleted only by its author', async () => {
+    const edit = await an.client.from('word_comments').update({ body: 'x' }).eq('id', teacherComment);
+    expect(edit.error?.code).toBe('42501');
+    expect((await an.client.from('word_comments').delete().eq('id', teacherComment).select()).data).toEqual([]);
+  });
+
+  it('is marked read only by the word’s owner, and only what others wrote', async () => {
+    expect((await an.client.rpc('mark_word_comments_seen', { in_word: 'shared' })).error).toBeNull();
+    const seen = (await admin.from('word_comments').select('by_teacher, seen_at').eq('word_owner_id', an.id).eq('word_id', 'shared')).data ?? [];
+    expect(seen.find((c) => c.by_teacher)?.seen_at).not.toBeNull();
+    expect(seen.find((c) => !c.by_teacher)?.seen_at).toBeNull();
+  });
+
+  it('goes with its word', async () => {
+    // Give An a throwaway word, comment on it, then delete the word.
+    expect((await an.client.from('words').insert(word('gone'))).error).toBeNull();
+    expect((await co.client.from('word_comments').insert({ word_owner_id: an.id, word_id: 'gone', body: 'tạm' })).error).toBeNull();
+    expect((await an.client.from('words').delete().eq('id', 'gone').select('id')).data).toEqual([{ id: 'gone' }]);
+    expect((await admin.from('word_comments').select('id').eq('word_owner_id', an.id).eq('word_id', 'gone')).data).toEqual([]);
+  });
+});
+
 describe('pictures', () => {
   const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
 
@@ -501,6 +560,7 @@ describe('without signing in', () => {
       'assignment_recipients',
       'practice_comments',
       'practice_reviews',
+      'word_comments',
     ]) {
       const { data } = await anonymous.from(table).select('*');
       expect(data ?? []).toEqual([]);

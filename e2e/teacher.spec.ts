@@ -28,10 +28,16 @@ test('a teacher sees a student’s words and practice history, but cannot change
   await openStudent(teacher, student.login, name);
   await expect(teacher.getByText(`Học viên · ${student.login}`)).toBeVisible();
   await expect(items(teacher)).toHaveCount(WORDS.length);
-  // Read-only: the cards don't lead to the edit page.
-  await expect(items(teacher).getByRole('link')).toHaveCount(0);
+  // The cards open a read-only word view (to comment), not the student's own edit page.
+  await expect(items(teacher).first().getByRole('link').first()).toHaveAttribute('href', /#\/students\/[^/]+\/words\//);
   await teacher.getByLabel('Tìm từ').fill('truong hoc');
   await expect(items(teacher)).toHaveCount(1);
+  await items(teacher).getByRole('link').first().click();
+  await expect(teacher.getByRole('heading', { name: '学校' })).toBeVisible();
+  // Teachers can comment, but not edit the word.
+  await expect(teacher.getByRole('button', { name: 'Gửi nhận xét' })).toBeVisible();
+  await expect(teacher.getByRole('button', { name: 'Lưu thay đổi' })).toHaveCount(0);
+  await teacher.goBack();
 
   await teacher.getByRole('button', { name: /^Lịch sử luyện tập/ }).click();
   await expect(items(teacher)).toHaveCount(1);

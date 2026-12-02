@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { useTagCounts } from '../db/hooks';
 import type { Word } from '../db/types';
 import { cn } from '../lib/cn';
+import type { FeedbackCount } from '../lib/feedback';
 import { foldPinyin, matchesSearch } from '../lib/search';
 import { formatDay, formatTime } from '../lib/time';
 import { importBatches } from '../lib/wordBatches';
@@ -41,6 +42,10 @@ interface WordBrowserProps {
   words: Word[];
   /** For a teacher looking at a student's words. */
   readOnly?: boolean;
+  /** Where each word card links (e.g. a teacher's read-only word view). Defaults to the edit page. */
+  linkTo?: (word: Word) => string;
+  /** Comments on the words, by word id, to show a badge on each card. */
+  feedback?: ReadonlyMap<string, FeedbackCount>;
   /** Offers choosing several words to delete, called once that's confirmed. Resolves to whether they were all deleted. */
   onDeleteMany?: (words: Word[]) => Promise<boolean>;
   /** Called when choosing several words begins. */
@@ -48,7 +53,7 @@ interface WordBrowserProps {
 }
 
 /** Search, tag filters, sorting and the grid of word cards. */
-export function WordBrowser({ words, readOnly, onDeleteMany, onStartSelecting }: WordBrowserProps) {
+export function WordBrowser({ words, readOnly, linkTo, feedback, onDeleteMany, onStartSelecting }: WordBrowserProps) {
   const tags = useTagCounts(words);
   const confirm = useConfirm();
   // Filters live in the URL so they survive going to a word and coming back.
@@ -201,6 +206,8 @@ export function WordBrowser({ words, readOnly, onDeleteMany, onStartSelecting }:
               key={word.id}
               word={word}
               readOnly={readOnly}
+              to={linkTo?.(word)}
+              feedback={feedback?.get(word.id)}
               selection={
                 selecting ? { selected: selected.has(word.id), onToggle: () => setChosen([word], !selected.has(word.id)) } : undefined
               }

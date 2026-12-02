@@ -5,11 +5,11 @@ import { AssignmentRow } from '../components/AssignmentList';
 import { buttonClass, MixedText, PageLoader, panelClass } from '../components/ui';
 import { WordCard } from '../components/WordCard';
 import { useAccount } from '../db/auth';
-import { useAssignmentAttempts, useAssignments, useComments, usePractices, useTagCounts, useWords } from '../db/hooks';
-import type { PracticeLog } from '../db/types';
+import { useAssignmentAttempts, useAssignments, useComments, usePractices, useTagCounts, useWordComments, useWords } from '../db/hooks';
+import type { PracticeLog, Word } from '../db/types';
 import { sortForStudent, studentProgress } from '../lib/assignments';
 import { cn } from '../lib/cn';
-import { commentsByPractice, unreadFor } from '../lib/feedback';
+import { groupComments, unreadFor } from '../lib/feedback';
 import { useDocumentTitle } from '../lib/hooks';
 import { formatDay, formatDuration, formatTime } from '../lib/time';
 
@@ -26,7 +26,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-8 md:space-y-10">
-      <NewFeedback practices={practices} />
+      <NewFeedback practices={practices} words={words} />
       {!isTeacher && <AssignmentsToDo />}
       <section className={cn(panelClass, 'relative overflow-hidden p-6 md:p-10')}>
         <span
@@ -99,33 +99,42 @@ export function HomePage() {
 
 const SHOWN_FEEDBACK = 3;
 
-/** Comments others left on the signed-in account's sessions, until they're read; nothing after. */
-function NewFeedback({ practices }: { practices: PracticeLog[] }) {
+/** Comments others left on the signed-in account's sessions or words, until they're read. */
+function NewFeedback({ practices, words }: { practices: PracticeLog[]; words: Word[] }) {
   const me = useAccount().id;
   const comments = useComments();
-  if (!comments) return null;
-  const sessions = [...commentsByPractice(unreadFor(comments, me)).values()]
-    .map((unread) => ({ practiceId: unread[0].practiceId, latest: unread[unread.length - 1], count: unread.length }))
+  const wordComments = useWordComments();
+  if (!comments || !wordComments) return null;
+  const items = [...groupComments(unreadFor([...comments, ...wordComments], me)).values()]
+    .map((unread) => ({ first: unread[0], latest: unread[unread.length - 1], count: unread.length }))
     .sort((a, b) => b.latest.createdAt - a.latest.createdAt);
-  if (sessions.length === 0) return null;
+  if (items.length === 0) return null;
   const startedAt = new Map(practices.map((p) => [p.id, p.startedAt]));
+  const wordById = new Map(words.map((w) => [w.id, w]));
 
   return (
     <section aria-labelledby="new-feedback-heading">
       <div className="mb-3 flex items-baseline justify-between">
         <h2 id="new-feedback-heading" className="text-lg font-semibold">
-          Nhận xét mới từ giáo viên <span className="font-normal text-muted">({sessions.length})</span>
+          Nhận xét mới từ giáo viên <span className="font-normal text-muted">({items.length})</span>
         </h2>
-        <Link to="/history" className="text-sm font-medium text-accent-ink hover:underline">
-          Xem lịch sử
-        </Link>
       </div>
       <ul className="grid gap-2 md:grid-cols-2">
-        {sessions.slice(0, SHOWN_FEEDBACK).map(({ practiceId, latest, count }) => {
-          const started = startedAt.get(practiceId);
+        {items.slice(0, SHOWN_FEEDBACK).map(({ first, latest, count }) => {
+          const onWord = first.subject === 'word';
+          const word = onWord ? wordById.get(first.subjectId) : undefined;
+          const to = onWord ? `/words/${first.subjectId}` : `/history/${first.subjectId}`;
+          const started = startedAt.get(first.subjectId);
+          const title = onWord
+            ? word
+              ? `Từ ${word.word}`
+              : 'Một từ của bạn'
+            : started === undefined
+              ? 'Buổi luyện nói'
+              : `Buổi luyện ${formatDay(started).toLowerCase()} lúc ${formatTime(started)}`;
           return (
             <li
-              key={practiceId}
+              key={`${first.subject}/${first.subjectId}`}
               className="group relative flex items-center gap-3 rounded-2xl border border-accent/30 bg-card p-4 shadow-xs transition hover:border-accent/60"
             >
               <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-ink">
@@ -133,12 +142,10 @@ function NewFeedback({ practices }: { practices: PracticeLog[] }) {
               </span>
               <div className="min-w-0 flex-1">
                 <Link
-                  to={`/history/${practiceId}`}
+                  to={to}
                   className="font-semibold after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
                 >
-                  {started === undefined
-                    ? 'Buổi luyện nói'
-                    : `Buổi luyện ${formatDay(started).toLowerCase()} lúc ${formatTime(started)}`}
+                  <MixedText>{title}</MixedText>
                 </Link>
                 <p className="line-clamp-2 py-0.5 text-sm text-muted">
                   <span className="font-medium text-ink">{latest.authorName}:</span> <MixedText>{latest.body}</MixedText>

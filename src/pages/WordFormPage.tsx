@@ -2,12 +2,13 @@ import { Check, SearchX, Trash2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useConfirm, useToast } from '../components/feedback';
+import { FeedbackThread } from '../components/FeedbackThread';
 import { ImagePicker } from '../components/ImagePicker';
 import { PinyinInput } from '../components/PinyinInput';
 import { TagInput } from '../components/TagInput';
 import { buttonClass, EmptyState, Field, inputClass, MixedText, PageHeader, PageLoader, panelClass } from '../components/ui';
 import { useAccount } from '../db/auth';
-import { useWords } from '../db/hooks';
+import { useFreshComments, useWordComments, useWords } from '../db/hooks';
 import { loadImage } from '../db/images';
 import type { Word } from '../db/types';
 import { deleteWord, fetchWord, saveWord } from '../db/words';
@@ -54,6 +55,10 @@ function WordForm({ id }: { id?: string }) {
   const me = useAccount().id;
   const words = useWords();
   const tagSuggestions = useMemo(() => countTags(words ?? []).map((t) => t.tag), [words]);
+  // A teacher's feedback on this word, and the student's replies.
+  const allComments = useWordComments();
+  const comments = isEdit ? allComments?.filter((c) => c.subjectId === id) : undefined;
+  const fresh = useFreshComments('word', isEdit ? (id ?? null) : null, comments, me);
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>(isEdit ? 'loading' : 'ready');
@@ -299,6 +304,10 @@ function WordForm({ id }: { id?: string }) {
         </div>
         <p className="hidden text-xs text-faint md:block">Mẹo: nhấn Ctrl + Enter (⌘ + Enter trên Mac) để lưu từ bất kỳ ô nào.</p>
       </form>
+
+      {isEdit && id && (
+        <FeedbackThread target={{ subject: 'word', ownerId: me, id }} comments={comments} quote={null} onQuoteChange={() => {}} fresh={fresh} />
+      )}
     </>
   );
 }

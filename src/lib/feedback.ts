@@ -1,4 +1,4 @@
-import type { PracticeComment, PracticeReview } from '../db/types';
+import type { FeedbackComment, PracticeReview } from '../db/types';
 
 /** The lines of a session's notes that can be quoted: trimmed, without the empty ones. */
 export function noteLines(notes: string): string[] {
@@ -8,16 +8,16 @@ export function noteLines(notes: string): string[] {
     .filter(Boolean);
 }
 
-/** Identifies a session across accounts, as session ids are only unique per account. */
-export function practiceKey(ownerId: string, practiceId: string): string {
-  return `${ownerId}/${practiceId}`;
+/** Identifies a thread across accounts and kinds (ids are only unique per account per kind). */
+export function subjectKey(subject: string, ownerId: string, subjectId: string): string {
+  return `${subject}/${ownerId}/${subjectId}`;
 }
 
-/** Comments grouped by session (see `practiceKey`), oldest first within each. */
-export function commentsByPractice(comments: readonly PracticeComment[]): Map<string, PracticeComment[]> {
-  const groups = new Map<string, PracticeComment[]>();
+/** Comments grouped by what they're on (see `subjectKey`), oldest first within each. */
+export function groupComments(comments: readonly FeedbackComment[]): Map<string, FeedbackComment[]> {
+  const groups = new Map<string, FeedbackComment[]>();
   for (const comment of [...comments].sort((a, b) => a.createdAt - b.createdAt)) {
-    const key = practiceKey(comment.practiceOwnerId, comment.practiceId);
+    const key = subjectKey(comment.subject, comment.ownerId, comment.subjectId);
     const group = groups.get(key);
     if (group) group.push(comment);
     else groups.set(key, [comment]);
@@ -25,32 +25,35 @@ export function commentsByPractice(comments: readonly PracticeComment[]): Map<st
   return groups;
 }
 
-/** Comments someone else wrote on `me`'s sessions that `me` hasn't read yet. */
-export function unreadFor(comments: readonly PracticeComment[], me: string): PracticeComment[] {
-  return comments.filter((c) => c.practiceOwnerId === me && c.authorId !== me && c.seenAt === null);
+/** Comments someone else wrote on `me`'s sessions or words that `me` hasn't read yet. */
+export function unreadFor(comments: readonly FeedbackComment[], me: string): FeedbackComment[] {
+  return comments.filter((c) => c.ownerId === me && c.authorId !== me && c.seenAt === null);
 }
 
 export interface FeedbackCount {
   count: number;
-  /** How many of them the session's owner hasn't read (always 0 when someone else is looking). */
+  /** How many of them the owner hasn't read (always 0 when someone else is looking). */
   unread: number;
 }
 
-/** For each session (by its id: these are one account's), how many comments it has, and unread. */
-export function feedbackCounts(comments: readonly PracticeComment[], me: string): Map<string, FeedbackCount> {
+/**
+ * For each session or word (by its id: these are one account's, one kind), how many comments it
+ * has, and how many are unread.
+ */
+export function feedbackCounts(comments: readonly FeedbackComment[], me: string): Map<string, FeedbackCount> {
   const counts = new Map<string, FeedbackCount>();
   const unread = new Set(unreadFor(comments, me).map((c) => c.id));
   for (const comment of comments) {
-    const entry = counts.get(comment.practiceId) ?? { count: 0, unread: 0 };
+    const entry = counts.get(comment.subjectId) ?? { count: 0, unread: 0 };
     entry.count++;
     if (unread.has(comment.id)) entry.unread++;
-    counts.set(comment.practiceId, entry);
+    counts.set(comment.subjectId, entry);
   }
   return counts;
 }
 
 /** How many comments quote each line of the notes. */
-export function quoteCounts(comments: readonly PracticeComment[]): Map<string, number> {
+export function quoteCounts(comments: readonly FeedbackComment[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const { quote } of comments) if (quote) counts.set(quote, (counts.get(quote) ?? 0) + 1);
   return counts;
@@ -63,7 +66,7 @@ export function quoteCounts(comments: readonly PracticeComment[]): Map<string, n
  */
 export function needsFeedback(
   practice: { ownerId: string; notes: string },
-  comments: readonly PracticeComment[],
+  comments: readonly FeedbackComment[],
   review: Pick<PracticeReview, 'reviewedAt'> | undefined,
 ): boolean {
   const fromStudent = comments.filter((c) => c.authorId === practice.ownerId && !c.byTeacher);
@@ -79,7 +82,7 @@ export function needsFeedback(
 /** A session waiting for a teacher's feedback, with the comments under it. */
 export interface WaitingSession<P> {
   practice: P;
-  comments: PracticeComment[];
+  comments: FeedbackComment[];
   /** When the student last did something there: finished the session, or wrote under it. */
   lastActivity: number;
 }
@@ -90,16 +93,16 @@ export interface WaitingSession<P> {
  */
 export function waitingForFeedback<P extends { ownerId: string; id: string; notes: string; endedAt: number }>(
   practices: readonly P[],
-  comments: readonly PracticeComment[],
+  comments: readonly FeedbackComment[],
   reviews: readonly PracticeReview[],
   teacherIds: ReadonlySet<string>,
 ): WaitingSession<P>[] {
-  const byPractice = commentsByPractice(comments);
-  const reviewed = new Map(reviews.map((r) => [practiceKey(r.practiceOwnerId, r.practiceId), r]));
+  const byPractice = groupComments(comments);
+  const reviewed = new Map(reviews.map((r) => [subjectKey('practice', r.practiceOwnerId, r.practiceId), r]));
   const waiting: WaitingSession<P>[] = [];
   for (const practice of practices) {
     if (teacherIds.has(practice.ownerId)) continue;
-    const key = practiceKey(practice.ownerId, practice.id);
+    const key = subjectKey('practice', practice.ownerId, practice.id);
     const own = byPractice.get(key) ?? [];
     if (!needsFeedback(practice, own, reviewed.get(key))) continue;
     const fromStudent = own.filter((c) => c.authorId === practice.ownerId && !c.byTeacher).map((c) => c.createdAt);

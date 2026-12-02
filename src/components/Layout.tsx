@@ -14,7 +14,7 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { AccountContext, signOut, useSession, type Account } from '../db/auth';
-import { useComments, useFeedbackWaiting, useProfile } from '../db/hooks';
+import { useComments, useFeedbackWaiting, useProfile, useWordComments } from '../db/hooks';
 import { cn } from '../lib/cn';
 import { unreadFor } from '../lib/feedback';
 import { isConfigured, takePasswordResetPending } from '../lib/supabase';
@@ -185,12 +185,14 @@ function Alerts({ alerts }: { alerts: ReadonlyMap<string, string> }) {
 function AppFrame({ account }: { account: Account }) {
   const { pathname } = useLocation();
   const nav = account.isTeacher ? [...NAV, ASSIGNMENTS, STUDENTS] : [...NAV, ASSIGNMENTS];
-  // Comments on their own sessions they haven't read yet, shown on the history item.
+  // Comments on their own sessions and words they haven't read yet, shown on those menu items.
   const comments = useComments(account.id);
+  const wordComments = useWordComments(account.id);
   // For teachers, students' sessions waiting for feedback, shown on the students item.
   const waiting = useFeedbackWaiting(account.isTeacher);
   const alerts = new Map<string, string>();
   if (comments && unreadFor(comments, account.id).length > 0) alerts.set('/history', 'có nhận xét mới');
+  if (wordComments && unreadFor(wordComments, account.id).length > 0) alerts.set('/words', 'có nhận xét mới');
   if (waiting && waiting.length > 0) alerts.set('/students', `${waiting.length} buổi cần nhận xét`);
 
   return (

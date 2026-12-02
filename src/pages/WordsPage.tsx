@@ -4,9 +4,11 @@ import { Link } from 'react-router';
 import { useToast } from '../components/feedback';
 import { buttonClass, EmptyState, FloatingBar, PageHeader, PageLoader } from '../components/ui';
 import { WordBrowser } from '../components/WordBrowser';
-import { useTagCounts, useWords } from '../db/hooks';
+import { useAccount } from '../db/auth';
+import { useTagCounts, useWordComments, useWords } from '../db/hooks';
 import type { Word } from '../db/types';
 import { deleteWords, removeWordImages, restoreWords } from '../db/words';
+import { feedbackCounts } from '../lib/feedback';
 import { useDocumentTitle } from '../lib/hooks';
 
 /**
@@ -93,7 +95,9 @@ function useDeleteMany() {
 
 export function WordsPage() {
   useDocumentTitle('Từ vựng');
+  const me = useAccount().id;
   const words = useWords();
+  const comments = useWordComments();
   const tags = useTagCounts(words);
   const { deleteMany, settle, undoBar } = useDeleteMany();
 
@@ -131,7 +135,12 @@ export function WordsPage() {
         description={`Kho của bạn có ${words.length} từ${tags.length ? `, gắn ${tags.length} nhãn` : ''}.`}
         actions={addButtons}
       />
-      <WordBrowser words={words} onDeleteMany={deleteMany} onStartSelecting={settle} />
+      <WordBrowser
+        words={words}
+        feedback={comments && feedbackCounts(comments, me)}
+        onDeleteMany={deleteMany}
+        onStartSelecting={settle}
+      />
       {undoBar}
     </>
   );

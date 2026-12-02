@@ -1,5 +1,5 @@
 import { MessageSquare } from 'lucide-react';
-import type { PracticeComment } from '../db/types';
+import type { FeedbackComment } from '../db/types';
 import { cn } from '../lib/cn';
 import { noteLines, quoteCounts } from '../lib/feedback';
 import { MixedText, panelClass } from './ui';
@@ -7,7 +7,7 @@ import { MixedText, panelClass } from './ui';
 interface NotesWithQuotesProps {
   notes: string;
   /** The session's comments, to mark the lines they're about. */
-  comments: readonly PracticeComment[];
+  comments: readonly FeedbackComment[];
   /** The line being quoted in a new comment. */
   quote: string | null;
   /** Left out where nobody can comment. */

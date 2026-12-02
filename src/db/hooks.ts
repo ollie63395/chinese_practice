@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
-import { waitingForFeedback } from '../lib/feedback';
+import { useEffect, useMemo, useState } from 'react';
+import { unreadFor, waitingForFeedback } from '../lib/feedback';
 import { countTags } from '../lib/tags';
 import { fetchAssignmentAttempts, fetchAssignments } from './assignments';
 import { useAccount } from './auth';
 import { fetchClasses } from './classes';
-import { fetchComments, fetchFeedbackQueue, fetchReviews } from './feedback';
+import { fetchComments, fetchFeedbackQueue, fetchReviews, markCommentsSeen } from './feedback';
+import type { CommentSubject, FeedbackComment } from './types';
 import { fetchPractice, fetchPractices } from './practices';
 import { fetchAccountSummaries, fetchProfile } from './profiles';
 import { useQuery } from './store';
@@ -55,10 +56,16 @@ export function useClasses() {
   return useQuery('classes', fetchClasses);
 }
 
-/** The comments on an account's sessions (the signed-in one's by default), oldest first. */
+/** The comments on an account's practice sessions (the signed-in one's by default), oldest first. */
 export function useComments(ownerId?: string) {
   const owner = useOwner(ownerId);
-  return useQuery(`${owner}/comments`, () => fetchComments(owner));
+  return useQuery(`${owner}/comments`, () => fetchComments('practice', owner));
+}
+
+/** The comments on an account's words (the signed-in one's by default), oldest first. */
+export function useWordComments(ownerId?: string) {
+  const owner = useOwner(ownerId);
+  return useQuery(`${owner}/word-comments`, () => fetchComments('word', owner));
 }
 
 /** Teachers only: an account's sessions marked as looked at. `null` key skips loading (for students). */
@@ -111,4 +118,27 @@ export function useTagCounts(words: Word[] | undefined) {
 function useOwner(ownerId: string | undefined): string {
   const me = useAccount().id;
   return ownerId ?? me;
+}
+
+/**
+ * For the owner of a session or word (`subjectId` is null for anyone else): the comments they
+ * hadn't read when they opened it, to show as new. They're marked read straight away, so the
+ * alerts elsewhere clear, while the "Mới" marks here stay until the page is left.
+ */
+export function useFreshComments(
+  subject: CommentSubject,
+  subjectId: string | null,
+  comments: readonly FeedbackComment[] | undefined,
+  me: string,
+): ReadonlySet<string> {
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+  const unread = subjectId && comments ? unreadFor(comments, me) : [];
+  const unseen = unread.filter((c) => !fresh.has(c.id));
+  if (unseen.length > 0) setFresh(new Set([...fresh, ...unseen.map((c) => c.id)]));
+  const unreadKey = unread.map((c) => c.id).join(',');
+  useEffect(() => {
+    // If it fails, they're still unread and it's tried again next time.
+    if (subjectId && unreadKey) markCommentsSeen(subject, subjectId).catch(() => undefined);
+  }, [subject, subjectId, unreadKey]);
+  return fresh;
 }

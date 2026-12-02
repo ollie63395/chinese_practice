@@ -56,7 +56,7 @@ export function HistoryPage() {
     const ok = await confirm({
       title: 'Xóa buổi luyện tập này?',
       message: `Buổi luyện tập ${formatDay(log.startedAt).toLowerCase()} lúc ${formatTime(log.startedAt)}${
-        comments?.some((c) => c.practiceId === log.id) ? ' và các nhận xét của nó' : ''
+        comments?.some((c) => c.subjectId === log.id) ? ' và các nhận xét của nó' : ''
       } sẽ bị xóa khỏi lịch sử. Từ vựng của bạn không bị ảnh hưởng.`,
       confirmLabel: 'Xóa',
       danger: true,

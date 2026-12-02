@@ -27,6 +27,7 @@ import {
   useClasses,
   useComments,
   usePractices,
+  useWordComments,
   useTagCounts,
   useWords,
 } from '../db/hooks';
@@ -76,6 +77,7 @@ function StudentDetails({ account }: { account: AccountSummary }) {
   const words = useWords(account.id);
   const practices = usePractices(account.id);
   const comments = useComments(account.id);
+  const wordComments = useWordComments(account.id);
   const tags = useTagCounts(words);
   const assignments = useAssignments();
   const attempts = useAssignmentAttempts();
@@ -157,7 +159,12 @@ function StudentDetails({ account }: { account: AccountSummary }) {
             {account.displayName} chưa thêm từ nào vào kho từ vựng.
           </EmptyState>
         ) : (
-          <WordBrowser words={words} readOnly />
+          <WordBrowser
+            words={words}
+            readOnly
+            linkTo={(word) => `/students/${account.id}/words/${word.id}`}
+            feedback={wordComments && feedbackCounts(wordComments, me)}
+          />
         )
       ) : !practices ? (
         <PageLoader />

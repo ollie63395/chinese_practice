@@ -394,6 +394,68 @@ export type Database = {
         };
         Relationships: [];
       };
+      word_comments: {
+        Row: {
+          author_id: string | null;
+          author_name: string;
+          body: string;
+          by_teacher: boolean;
+          created_at: string;
+          id: string;
+          quote: string | null;
+          seen_at: string | null;
+          word_id: string;
+          word_owner_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          author_id?: string | null;
+          author_name?: string;
+          body: string;
+          by_teacher?: boolean;
+          created_at?: string;
+          id?: string;
+          quote?: string | null;
+          seen_at?: string | null;
+          word_id: string;
+          word_owner_id: string;
+        };
+        Update: {
+          author_id?: string | null;
+          author_name?: string;
+          body?: string;
+          by_teacher?: boolean;
+          created_at?: string;
+          id?: string;
+          quote?: string | null;
+          seen_at?: string | null;
+          word_id?: string;
+          word_owner_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "word_comments_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "account_summaries";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "word_comments_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "word_comments_word_owner_id_word_id_fkey";
+            columns: ["word_owner_id", "word_id"];
+            isOneToOne: false;
+            referencedRelation: "words";
+            referencedColumns: ["owner_id", "id"];
+          },
+        ];
+      };
       words: {
         Row: {
           created_at: string;
@@ -502,6 +564,7 @@ export type Database = {
       is_class_member: { Args: { in_class: string }; Returns: boolean };
       is_teacher: { Args: Record<PropertyKey, never>; Returns: boolean };
       mark_comments_seen: { Args: { practice: string }; Returns: undefined };
+      mark_word_comments_seen: { Args: { in_word: string }; Returns: undefined };
       reset_student_password: {
         Args: { new_password: string; target: string };
         Returns: undefined;

@@ -1,6 +1,8 @@
+import { MessageSquare } from 'lucide-react';
 import { Link } from 'react-router';
 import type { Word } from '../db/types';
 import { cn } from '../lib/cn';
+import type { FeedbackCount } from '../lib/feedback';
 import { SpeakButton } from './SpeakButton';
 import { MixedText, TagChip } from './ui';
 import { WordImage } from './WordImage';
@@ -9,12 +11,17 @@ interface WordCardProps {
   word: Word;
   /** For a teacher looking at a student's words: no link to the edit page. */
   readOnly?: boolean;
+  /** Where the card links, overriding the default edit page (e.g. a teacher's read-only view). */
+  to?: string;
+  /** Comments on the word, to show a badge. */
+  feedback?: FeedbackCount;
   /** While choosing several words: the whole card ticks the word instead of opening it. */
   selection?: { selected: boolean; onToggle: () => void };
 }
 
-/** A word in a list. The whole card links to the edit page, unless it's read-only. */
-export function WordCard({ word, readOnly, selection }: WordCardProps) {
+/** A word in a list. The whole card links to its page, unless it's read-only with no link given. */
+export function WordCard({ word, readOnly, to, feedback, selection }: WordCardProps) {
+  const link = to ?? (readOnly ? undefined : `/words/${word.id}`);
   const heading = (
     <>
       <span lang="zh-Hans" className="block truncate font-zh text-2xl leading-tight font-semibold">
@@ -49,25 +56,37 @@ export function WordCard({ word, readOnly, selection }: WordCardProps) {
             />
             {heading}
           </label>
-        ) : readOnly ? (
-          heading
-        ) : (
+        ) : link ? (
           <Link
-            to={`/words/${word.id}`}
+            to={link}
             className="block after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
           >
             {heading}
           </Link>
+        ) : (
+          heading
         )}
         {/* Padding rather than margin above: the clipped box needs room for stacked marks on capitals (Ấ, Ổ). */}
         <p className="line-clamp-2 pt-1 text-sm text-muted">
           <MixedText>{word.meaning}</MixedText>
         </p>
-        {word.tags.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1">
+        {(word.tags.length > 0 || (feedback && feedback.count > 0)) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
             {word.tags.map((tag) => (
               <TagChip key={tag} tag={tag} />
             ))}
+            {feedback && feedback.count > 0 && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+                  feedback.unread > 0 ? 'bg-accent text-on-accent' : 'bg-sunken text-muted',
+                )}
+              >
+                <MessageSquare className="size-3.5" aria-hidden />
+                {feedback.unread > 0 ? `${feedback.unread} mới` : feedback.count}
+                <span className="sr-only"> nhận xét</span>
+              </span>
+            )}
           </div>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { CheckCheck, Mic, SearchX, Trash2, Undo2 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useConfirm, useToast } from '../components/feedback';
 import { FeedbackThread } from '../components/FeedbackThread';
@@ -7,17 +7,17 @@ import { NotesWithQuotes } from '../components/NotesWithQuotes';
 import { PracticeWordList } from '../components/PracticeWordList';
 import { buttonClass, EmptyState, PageHeader, PageLoader, panelClass } from '../components/ui';
 import { useAccount } from '../db/auth';
-import { markCommentsSeen, markReviewed, unmarkReviewed } from '../db/feedback';
-import { useComments, usePractice, useProfile, useReviews, useWords } from '../db/hooks';
+import { markReviewed, unmarkReviewed } from '../db/feedback';
+import { useComments, useFreshComments, usePractice, useProfile, useReviews, useWords } from '../db/hooks';
 import { deletePractice } from '../db/practices';
-import type { PracticeComment, PracticeLog, PracticeReview } from '../db/types';
+import type { FeedbackComment, PracticeLog, PracticeReview } from '../db/types';
 import { cn } from '../lib/cn';
-import { needsFeedback, unreadFor } from '../lib/feedback';
+import { needsFeedback } from '../lib/feedback';
 import { useDocumentTitle } from '../lib/hooks';
 import { formatClock, formatDay, formatTime } from '../lib/time';
 import type { ReplayState } from './speaking/SpeakingPage';
 
-const NO_COMMENTS: PracticeComment[] = [];
+const NO_COMMENTS: FeedbackComment[] = [];
 
 /**
  * One practice session: the signed-in account's own, or (for a teacher) a student's, read-only
@@ -38,10 +38,10 @@ export function HistoryDetailPage() {
   const words = useWords(owner);
   const ownerProfile = useProfile(owner);
   const allComments = useComments(owner);
-  const comments = allComments?.filter((c) => c.practiceId === id);
+  const comments = allComments?.filter((c) => c.subjectId === id);
   const reviews = useReviews(isTeacher ? owner : null);
   const [quote, setQuote] = useState<string | null>(null);
-  const fresh = useFreshComments(comments, me, !readOnly && log ? log.id : null);
+  const fresh = useFreshComments('practice', !readOnly && log ? log.id : null, comments, me);
 
   if (log === undefined) return <PageLoader />;
   if (log === null) {
@@ -138,8 +138,7 @@ export function HistoryDetailPage() {
       )}
 
       <FeedbackThread
-        ownerId={owner}
-        practiceId={log.id}
+        target={{ subject: 'practice', ownerId: owner, id: log.id }}
         comments={comments}
         quote={quote}
         onQuoteChange={setQuote}
@@ -173,32 +172,10 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/**
- * For the session's owner (`practiceId` is null for anyone else): the comments they hadn't read
- * when they opened it, to show as new. They're marked as read straight away, so the alerts
- * elsewhere go, while the marks here stay until the page is left.
- */
-function useFreshComments(
-  comments: readonly PracticeComment[] | undefined,
-  me: string,
-  practiceId: string | null,
-): ReadonlySet<string> {
-  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
-  const unread = practiceId && comments ? unreadFor(comments, me) : [];
-  const unseen = unread.filter((c) => !fresh.has(c.id));
-  if (unseen.length > 0) setFresh(new Set([...fresh, ...unseen.map((c) => c.id)]));
-  const unreadKey = unread.map((c) => c.id).join(',');
-  useEffect(() => {
-    // If it fails, they're still unread and it's tried again next time.
-    if (practiceId && unreadKey) markCommentsSeen(practiceId).catch(() => undefined);
-  }, [practiceId, unreadKey]);
-  return fresh;
-}
-
 interface ReviewStatusProps {
   log: PracticeLog;
   owner: string;
-  comments: readonly PracticeComment[];
+  comments: readonly FeedbackComment[];
   review: PracticeReview | undefined;
 }
 

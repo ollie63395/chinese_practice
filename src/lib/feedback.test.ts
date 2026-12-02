@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { PracticeComment } from '../db/types';
-import { commentsByPractice, feedbackCounts, needsFeedback, noteLines, quoteCounts, unreadFor, waitingForFeedback } from './feedback';
+import type { FeedbackComment } from '../db/types';
+import { feedbackCounts, groupComments, needsFeedback, noteLines, quoteCounts, unreadFor, waitingForFeedback } from './feedback';
 
 let next = 0;
 
-function comment(extra: Partial<PracticeComment> = {}): PracticeComment {
+function comment(extra: Partial<FeedbackComment> = {}): FeedbackComment {
   return {
     id: `c${next++}`,
-    practiceOwnerId: 'an',
-    practiceId: 'p1',
+    subject: 'practice',
+    ownerId: 'an',
+    subjectId: 'p1',
     authorId: 'co',
     authorName: 'Cô Lan',
     byTeacher: true,
@@ -20,7 +21,7 @@ function comment(extra: Partial<PracticeComment> = {}): PracticeComment {
   };
 }
 
-const reply = (extra: Partial<PracticeComment> = {}) =>
+const reply = (extra: Partial<FeedbackComment> = {}) =>
   comment({ authorId: 'an', authorName: 'An', byTeacher: false, body: 'Em cảm ơn cô', ...extra });
 
 describe('noteLines', () => {
@@ -30,14 +31,16 @@ describe('noteLines', () => {
   });
 });
 
-describe('commentsByPractice', () => {
-  it('groups comments by session, oldest first, keeping accounts apart', () => {
+describe('groupComments', () => {
+  it('groups comments by subject, oldest first, keeping accounts and kinds apart', () => {
     const later = comment({ createdAt: 2000 });
     const earlier = comment({ createdAt: 1000 });
-    const otherAccount = comment({ practiceOwnerId: 'binh' });
-    const groups = commentsByPractice([later, otherAccount, earlier]);
-    expect(groups.get('an/p1')).toEqual([earlier, later]);
-    expect(groups.get('binh/p1')).toEqual([otherAccount]);
+    const otherAccount = comment({ ownerId: 'binh' });
+    const onWord = comment({ subject: 'word', subjectId: 'p1' });
+    const groups = groupComments([later, otherAccount, earlier, onWord]);
+    expect(groups.get('practice/an/p1')).toEqual([earlier, later]);
+    expect(groups.get('practice/binh/p1')).toEqual([otherAccount]);
+    expect(groups.get('word/an/p1')).toEqual([onWord]);
   });
 });
 
@@ -46,14 +49,14 @@ describe('unreadFor', () => {
     const unread = comment();
     const read = comment({ seenAt: 2000 });
     const mine = reply();
-    const onSomeoneElses = comment({ practiceOwnerId: 'binh' });
+    const onSomeoneElses = comment({ ownerId: 'binh' });
     expect(unreadFor([unread, read, mine, onSomeoneElses], 'an')).toEqual([unread]);
   });
 });
 
 describe('feedbackCounts', () => {
   it('counts comments per session, and the owner’s unread ones', () => {
-    const counts = feedbackCounts([comment(), comment({ seenAt: 1 }), reply(), comment({ practiceId: 'p2' })], 'an');
+    const counts = feedbackCounts([comment(), comment({ seenAt: 1 }), reply(), comment({ subjectId: 'p2' })], 'an');
     expect(counts.get('p1')).toEqual({ count: 3, unread: 1 });
     expect(counts.get('p2')).toEqual({ count: 1, unread: 1 });
   });
@@ -118,10 +121,10 @@ describe('waitingForFeedback', () => {
     const empty = session('an', 'p4', 5000, '');
     const teachers = session('co', 'p1', 6000);
     // An asked something under their old session, after Binh's.
-    const question = reply({ practiceId: 'p1', createdAt: 2500 });
+    const question = reply({ subjectId: 'p1', createdAt: 2500 });
     const waiting = waitingForFeedback(
       [old, recent, answered, looked, empty, teachers],
-      [question, comment({ practiceId: 'p2' })],
+      [question, comment({ subjectId: 'p2' })],
       [{ practiceOwnerId: 'an', practiceId: 'p3', reviewedBy: 'co', reviewedAt: 4500 }],
       new Set(['co']),
     );

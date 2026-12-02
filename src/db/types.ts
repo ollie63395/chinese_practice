@@ -38,21 +38,27 @@ export interface PracticeLog {
   assignmentId?: string;
 }
 
-/** A comment under a practice session: a teacher's feedback, or the student's reply. */
-export interface PracticeComment {
+/** What a comment thread is attached to: a practice session, or a word in a bank. */
+export type CommentSubject = 'practice' | 'word';
+
+/** A comment under something a student learns with: a teacher's feedback, or the student's reply. */
+export interface FeedbackComment {
   id: string;
-  /** Whose session it's on. */
-  practiceOwnerId: string;
-  practiceId: string;
+  /** Whether it's on a practice session or a word. */
+  subject: CommentSubject;
+  /** Whose session or word it's on. */
+  ownerId: string;
+  /** The session's or word's id. */
+  subjectId: string;
   /** Null once the account that wrote it is deleted. */
   authorId: string | null;
   /** As it was when the comment was written. */
   authorName: string;
   byTeacher: boolean;
   body: string;
-  /** The line of the session's notes it's about, if any. */
+  /** The line of the session's notes it's about, if any. (Words have none.) */
   quote: string | null;
-  /** When the session's owner read it: null until then, and always for their own comments. */
+  /** When the owner read it: null until then, and always for their own comments. */
   seenAt: number | null;
   createdAt: number;
 }
