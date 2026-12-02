@@ -5,7 +5,7 @@ import writeExcelFile from 'write-excel-file/node';
 import { ANIMALS, items, otherDevice, seed, signUp, WORDS } from './helpers';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const HEADER = ['Chữ Hán', 'Pinyin', 'Nghĩa', 'Nhãn'];
+const HEADER = ['Chữ Hán', 'Pinyin', 'Nghĩa', 'Câu ví dụ', 'Nhãn'];
 
 function chooseFile(page: Page, name: string, buffer: Buffer, mimeType = 'text/csv') {
   return page.locator('input[type=file]').setInputFiles({ name, mimeType, buffer });
@@ -17,13 +17,14 @@ test('imports a CSV file after showing what it will do', async ({ page }) => {
   await page.goto('/#/words');
   await page.getByRole('link', { name: 'Nhập từ hàng loạt' }).click();
 
+  // Columns: Chữ Hán, Pinyin, Nghĩa, Câu ví dụ, Nhãn. The example sentence may be left blank.
   const csv = [
     HEADER.join(','),
-    '你好,ni3 hao3,xin chào,chào hỏi',
-    '谢谢,xièxie,"cảm ơn, đa tạ",chào hỏi',
-    '猫,māo,con mèo,',
-    '错,,sai,',
-    '你好,nǐ hǎo,xin chào,',
+    '你好,ni3 hao3,xin chào,你好！,chào hỏi',
+    '谢谢,xièxie,"cảm ơn, đa tạ",,chào hỏi',
+    '猫,māo,con mèo,,',
+    '错,,sai,,',
+    '你好,nǐ hǎo,xin chào,,',
   ].join('\n');
   await chooseFile(page, 'tu-moi.csv', Buffer.from(csv));
 
@@ -88,12 +89,13 @@ test('downloads the Excel template and imports it once filled in', async ({ page
 
   // Filled in, with the guide still in the workbook.
   const filled = await writeExcelFile([
-    { sheet: 'Từ vựng', data: [HEADER, ['学校', 'xue2xiao4', 'trường học', 'nơi chốn, HSK 1']] },
+    { sheet: 'Từ vựng', data: [HEADER, ['学校', 'xue2xiao4', 'trường học', '我在学校学习。', 'nơi chốn, HSK 1']] },
     { sheet: 'Hướng dẫn', data: [['Cách điền bảng từ vựng']] },
   ]).toBuffer();
   await chooseFile(page, 'mau.xlsx', filled, XLSX);
   await expect(page.getByText('1 từ mới')).toBeVisible();
   await expect(page.getByText('xuéxiào')).toBeVisible();
+  await expect(page.getByText('我在学校学习。')).toBeVisible();
   await page.getByRole('button', { name: 'Nhập 1 từ' }).click();
   await expect(page.getByRole('heading', { name: 'Đã nhập 1 từ' })).toBeVisible();
   await page.getByRole('link', { name: 'Xem từ vựng' }).click();
@@ -119,8 +121,9 @@ test('exports the word list as Excel and CSV files that import into another acco
   const csvDownload = await downloading;
   expect(csvDownload.suggestedFilename()).toMatch(/^qinglan-chinese-tu-vung-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile(await csvDownload.path(), 'utf8');
-  expect(csv.startsWith('﻿Chữ Hán,Pinyin,Nghĩa,Nhãn,Ngày thêm\r\n')).toBe(true);
-  expect(csv).toContain('学校,xuéxiào,trường học,nơi chốn,');
+  expect(csv.startsWith('﻿Chữ Hán,Pinyin,Nghĩa,Câu ví dụ,Nhãn,Ngày thêm\r\n')).toBe(true);
+  // Seeded words have no example sentence, so that column is empty.
+  expect(csv).toContain('学校,xuéxiào,trường học,,nơi chốn,');
 
   downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Xuất ra Excel' }).click();
