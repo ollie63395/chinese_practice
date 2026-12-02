@@ -10,7 +10,7 @@ import { addPractice, fetchPractices } from './practices';
 import { deleteWord, deleteWords, fetchWord, fetchWords, importWords, removeWordImages, restoreWords, saveWord, undoImport } from './words';
 
 const png = (label: string) => new Blob([label], { type: 'image/png' });
-const draft = { word: '猫', reading: 'māo', meaning: 'mèo', tags: ['động vật'] };
+const draft = { word: '猫', reading: 'māo', meaning: 'mèo', sampleSentence: '我有一只猫。', tags: ['động vật'] };
 
 async function signUpFresh(): Promise<string> {
   const email = `data-${Math.random().toString(36).slice(2, 10)}@example.com`;
@@ -77,11 +77,11 @@ describe('importWords', () => {
 
     const receipt = await importWords({
       add: [
-        { word: '一', reading: 'yī', meaning: 'một', tags: ['số'] },
-        { word: '二', reading: 'èr', meaning: 'hai', tags: ['số'] },
-        { word: '三', reading: 'sān', meaning: 'ba', tags: [] },
+        { word: '一', reading: 'yī', meaning: 'một', sampleSentence: '', tags: ['số'] },
+        { word: '二', reading: 'èr', meaning: 'hai', sampleSentence: '', tags: ['số'] },
+        { word: '三', reading: 'sān', meaning: 'ba', sampleSentence: '', tags: [] },
       ],
-      update: [{ previous: existing, meaning: 'con cá', tags: ['động vật', 'HSK 1'] }],
+      update: [{ previous: existing, meaning: 'con cá', sampleSentence: '', tags: ['động vật', 'HSK 1'] }],
     });
 
     const words = await fetchWords(me);
@@ -97,8 +97,8 @@ describe('importWords', () => {
   });
 
   it('undo also removes pictures added to imported words since', async () => {
-    const { addedIds } = await importWords({ add: [{ word: '马', reading: 'mǎ', meaning: 'ngựa', tags: [] }], update: [] });
-    const withPicture = await saveWord({ word: '马', reading: 'mǎ', meaning: 'ngựa', tags: [], image: png('horse') }, addedIds[0]);
+    const { addedIds } = await importWords({ add: [{ word: '马', reading: 'mǎ', meaning: 'ngựa', sampleSentence: '', tags: [] }], update: [] });
+    const withPicture = await saveWord({ word: '马', reading: 'mǎ', meaning: 'ngựa', sampleSentence: '', tags: [], image: png('horse') }, addedIds[0]);
     await undoImport({ addedIds, previous: [] });
     expect(await fetchWord(me, addedIds[0])).toBeNull();
     expect(await listImages(me)).not.toContain(withPicture.imagePath);
@@ -135,7 +135,7 @@ describe('deleteWords', () => {
 
   it('handles more words than fit in one request, and ignores ids that aren’t there', async () => {
     const { addedIds } = await importWords({
-      add: Array.from({ length: 230 }, (_, i) => ({ word: `字${i}`, reading: 'zì', meaning: `chữ ${i}`, tags: [] })),
+      add: Array.from({ length: 230 }, (_, i) => ({ word: `字${i}`, reading: 'zì', meaning: `chữ ${i}`, sampleSentence: '', tags: [] })),
       update: [],
     });
     const before = (await fetchWords(me)).length;
@@ -147,7 +147,7 @@ describe('deleteWords', () => {
 
   it('says how far it got if something goes wrong partway, so that part can still be undone', async () => {
     const { addedIds } = await importWords({
-      add: Array.from({ length: 150 }, (_, i) => ({ word: `错${i}`, reading: 'cuò', meaning: `sai ${i}`, tags: [] })),
+      add: Array.from({ length: 150 }, (_, i) => ({ word: `错${i}`, reading: 'cuò', meaning: `sai ${i}`, sampleSentence: '', tags: [] })),
       update: [],
     });
     // The second request fails.

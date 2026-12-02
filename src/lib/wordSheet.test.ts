@@ -110,12 +110,12 @@ describe('previewImport', () => {
   });
 
   it('keeps a curly-quoted meaning with a comma in its own column', () => {
-    const [row] = preview('“你好”,“nǐ hǎo”,“xin chào, chào”,“chào hỏi”');
-    expect(row.value).toEqual({ word: '你好', reading: 'nǐ hǎo', meaning: 'xin chào, chào', tags: ['chào hỏi'] });
+    const [row] = preview('“你好”,“nǐ hǎo”,“xin chào, chào”,“你好！”,“chào hỏi”');
+    expect(row.value).toEqual({ word: '你好', reading: 'nǐ hǎo', meaning: 'xin chào, chào', sampleSentence: '你好！', tags: ['chào hỏi'] });
   });
 
   it('removes quotation marks around tags, one by one or around the whole cell', () => {
-    const [first, second] = preview('一,yī,một,"“số”, “HSK 1”"\n二,èr,hai,“số, đếm”');
+    const [first, second] = preview('一,yī,một,你好,"“số”, “HSK 1”"\n二,èr,hai,你好,“số, đếm”');
     expect(first.value.tags).toEqual(['số', 'HSK 1']);
     expect(second.value.tags).toEqual(['số', 'đếm']);
   });
@@ -148,12 +148,12 @@ describe('previewImport', () => {
 
 describe('wordsToRows', () => {
   it('writes words in a form that imports straight back in', () => {
-    const words = [makeWord({ word: '你好', reading: 'nǐ hǎo', meaning: 'xin chào, chào', tags: ['chào hỏi', 'HSK 1'] })];
+    const words = [makeWord({ word: '你好', reading: 'nǐ hǎo', meaning: 'xin chào, chào', sampleSentence: '你好吗？', tags: ['chào hỏi', 'HSK 1'] })];
     const rows = wordsToRows(words);
     expect(rows[0]).toEqual([...TEMPLATE_HEADERS, 'Ngày thêm']);
-    expect(rows[1].slice(0, 4)).toEqual(['你好', 'nǐ hǎo', 'xin chào, chào', 'chào hỏi, HSK 1']);
+    expect(rows[1].slice(0, 5)).toEqual(['你好', 'nǐ hǎo', 'xin chào, chào', '你好吗？', 'chào hỏi, HSK 1']);
     const [row] = previewImport(rows, [], []);
-    expect(row.value).toEqual({ word: '你好', reading: 'nǐ hǎo', meaning: 'xin chào, chào', tags: ['chào hỏi', 'HSK 1'] });
+    expect(row.value).toEqual({ word: '你好', reading: 'nǐ hǎo', meaning: 'xin chào, chào', sampleSentence: '你好吗？', tags: ['chào hỏi', 'HSK 1'] });
   });
 });
 

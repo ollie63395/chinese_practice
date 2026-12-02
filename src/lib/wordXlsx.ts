@@ -8,7 +8,7 @@ import { HEADERS, TEMPLATE_HEADERS, wordsToRows } from './wordSheet';
 
 const WORDS_SHEET = 'Từ vựng';
 const GUIDE_SHEET = 'Hướng dẫn';
-const WORD_COLUMNS = [{ width: 16 }, { width: 22 }, { width: 40 }, { width: 28 }, { width: 14 }];
+const WORD_COLUMNS = [{ width: 16 }, { width: 22 }, { width: 40 }, { width: 40 }, { width: 28 }, { width: 14 }];
 
 /**
  * The rows of the sheet that holds the words, every cell as text. That's the first sheet,
@@ -57,13 +57,14 @@ export function templateXlsx(): Promise<Blob> {
       'Pinyin có dấu thanh (nǐ hǎo), hoặc gõ số thanh điệu ngay sau mỗi âm tiết (ni3 hao3) và ứng dụng sẽ tự đổi thành dấu. Dùng v cho ü (lv4 → lǜ), số 5 cho thanh nhẹ (xie4xie5 → xièxie).',
     ),
     column(HEADERS.meaning, 'Có', 'Nghĩa tiếng Việt.'),
+    column(HEADERS.sample, 'Không', 'Một câu tiếng Trung ngắn dùng từ này, giúp nhớ cách dùng.'),
     column(HEADERS.tags, 'Không', 'Nhóm từ theo chủ đề để ôn cùng nhau. Nhiều nhãn thì cách nhau bằng dấu phẩy, ví dụ: chào hỏi, HSK 1'),
     [],
     title('Ví dụ'),
     bold(TEMPLATE_HEADERS),
-    ['你好', 'nǐ hǎo', 'xin chào', 'chào hỏi'],
-    ['学校', 'xuéxiào', 'trường học', 'nơi chốn, HSK 1'],
-    ['谢谢', 'xie4xie5', 'cảm ơn', 'chào hỏi'],
+    ['你好', 'nǐ hǎo', 'xin chào', '你好，很高兴认识你。', 'chào hỏi'],
+    ['学校', 'xuéxiào', 'trường học', '我每天去学校。', 'nơi chốn, HSK 1'],
+    ['谢谢', 'xie4xie5', 'cảm ơn', '谢谢你的帮助。', 'chào hỏi'],
     [],
     title('Mẹo'),
     note('Nhờ AI điền giúp: trong trang “Nhập từ” của ứng dụng, bấm “Sao chép câu lệnh” rồi dán vào ChatGPT, Claude hoặc Gemini.'),

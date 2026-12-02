@@ -21,12 +21,13 @@ interface FormState {
   word: string;
   reading: string;
   meaning: string;
+  sampleSentence: string;
   tags: string[];
   image: Blob | null;
   imageChanged: boolean;
 }
 
-const EMPTY_FORM: FormState = { word: '', reading: '', meaning: '', tags: [], image: null, imageChanged: false };
+const EMPTY_FORM: FormState = { word: '', reading: '', meaning: '', sampleSentence: '', tags: [], image: null, imageChanged: false };
 
 type Errors = Partial<Record<WordField, string>>;
 
@@ -83,6 +84,7 @@ function WordForm({ id }: { id?: string }) {
           word: word.word,
           reading: word.reading,
           meaning: word.meaning,
+          sampleSentence: word.sampleSentence,
           tags: word.tags,
           image,
           imageChanged: false,
@@ -110,11 +112,11 @@ function WordForm({ id }: { id?: string }) {
   const save = async (addAnother: boolean) => {
     if (saving) return;
     const {
-      value: { word, reading, meaning },
+      value: { word, reading, meaning, sampleSentence },
       errors: nextErrors,
     } = checkWord(form);
     setErrors(nextErrors);
-    const firstInvalid = (['word', 'reading', 'meaning'] as const).find((field) => nextErrors[field]);
+    const firstInvalid = (['word', 'reading', 'meaning', 'sampleSentence'] as const).find((field) => nextErrors[field]);
     if (firstInvalid) {
       document.getElementById(firstInvalid)?.focus();
       return;
@@ -122,7 +124,10 @@ function WordForm({ id }: { id?: string }) {
 
     setSaving(true);
     try {
-      await saveWord({ word, reading, meaning, tags: form.tags, image: form.imageChanged ? form.image : undefined }, id);
+      await saveWord(
+        { word, reading, meaning, sampleSentence, tags: form.tags, image: form.imageChanged ? form.image : undefined },
+        id,
+      );
       toast(isEdit ? `Đã lưu ${word}` : `Đã thêm ${word}`);
       if (addAnother) {
         // Keep the tags: words added in a row usually belong together.
@@ -265,6 +270,24 @@ function WordForm({ id }: { id?: string }) {
               autoComplete="off"
               aria-invalid={!!errors.meaning}
               className={inputClass}
+            />
+          </Field>
+          <Field
+            label="Câu ví dụ"
+            htmlFor="sampleSentence"
+            optional
+            error={errors.sampleSentence}
+            hint="Một câu tiếng Trung dùng từ này, giúp bạn nhớ cách dùng."
+          >
+            <textarea
+              id="sampleSentence"
+              lang="zh-Hans"
+              value={form.sampleSentence}
+              onChange={(event) => setField('sampleSentence', event.target.value)}
+              placeholder="你好，很高兴认识你。"
+              rows={2}
+              aria-invalid={!!errors.sampleSentence}
+              className={cn(inputClass, 'font-zh')}
             />
           </Field>
           {duplicate && <DuplicateNotice word={duplicate} />}

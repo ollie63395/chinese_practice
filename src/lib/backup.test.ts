@@ -12,7 +12,7 @@ describe('base64 helpers', () => {
 });
 
 describe('parseBackup', () => {
-  const word = { id: 'w1', word: '猫', reading: 'māo', meaning: 'mèo', tags: ['động vật'], createdAt: 1, updatedAt: 2 };
+  const word = { id: 'w1', word: '猫', reading: 'māo', meaning: 'mèo', sampleSentence: '我爱猫。', tags: ['động vật'], createdAt: 1, updatedAt: 2 };
 
   it('rejects files that are not Qinglan Chinese Class backups', () => {
     expect(() => parseBackup({ hello: 'world' })).toThrow(/Tệp này không phải bản sao lưu của Qinglan Chinese Class/);
@@ -31,6 +31,7 @@ describe('parseBackup', () => {
   it('fills in missing optional fields', () => {
     const result = parseBackup({ app: 'cihui', version: 1, words: [{ id: 'w1', word: '猫', reading: 'māo', meaning: 'mèo' }] });
     expect(result.words[0].tags).toEqual([]);
+    expect(result.words[0].sampleSentence).toBe('');
     expect(typeof result.words[0].createdAt).toBe('number');
   });
 

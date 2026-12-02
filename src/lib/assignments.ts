@@ -126,6 +126,7 @@ export function likeliestBank(owners: readonly string[], banks: readonly string[
 export function assignmentWords(assignment: Assignment): Word[] {
   return assignment.words.map((w) => ({
     ...w,
+    sampleSentence: '',
     tags: [],
     createdAt: assignment.createdAt,
     updatedAt: assignment.createdAt,

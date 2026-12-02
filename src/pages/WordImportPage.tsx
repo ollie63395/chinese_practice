@@ -283,8 +283,11 @@ function PreviewStep({ rows, source, knownTags, onBack, onDone }: PreviewStepPro
         : rows.flatMap((r) => {
           if (r.status !== 'existing') return [];
           const tags = mergeTags(knownTags, r.existing.tags, r.value.tags, extraTags);
-          const unchanged = r.value.meaning === r.existing.meaning && tags.length === r.existing.tags.length;
-          return unchanged ? [] : [{ previous: r.existing, meaning: r.value.meaning, tags }];
+          const unchanged =
+            r.value.meaning === r.existing.meaning &&
+            r.value.sampleSentence === r.existing.sampleSentence &&
+            tags.length === r.existing.tags.length;
+          return unchanged ? [] : [{ previous: r.existing, meaning: r.value.meaning, sampleSentence: r.value.sampleSentence, tags }];
         });
     return { add, update };
   }, [rows, knownTags, extraTags, existingMode]);
@@ -426,6 +429,11 @@ function PreviewRow({ row, updating }: { row: ImportRow; updating: boolean }) {
         {value.meaning && (
           <p className="pt-0.5 text-sm text-muted">
             <MixedText>{value.meaning}</MixedText>
+          </p>
+        )}
+        {value.sampleSentence && (
+          <p lang="zh-Hans" className="pt-0.5 font-zh text-sm text-muted">
+            {value.sampleSentence}
           </p>
         )}
         {value.tags.length > 0 && (

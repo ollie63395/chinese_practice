@@ -67,6 +67,11 @@ function StudentWordView({ ownerId, id }: { ownerId: string; id: string }) {
           <p className="mt-1 text-muted">
             <MixedText>{word.meaning}</MixedText>
           </p>
+          {word.sampleSentence && (
+            <p lang="zh-Hans" className="mt-2 border-l-2 border-line pl-3 font-zh text-ink">
+              {word.sampleSentence}
+            </p>
+          )}
           {word.tags.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
               {word.tags.map((tag) => (

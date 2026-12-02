@@ -13,6 +13,7 @@ export function toWord(row: WordRow): Word {
     word: row.word,
     reading: row.reading,
     meaning: row.meaning,
+    sampleSentence: row.sample_sentence,
     tags: row.tags,
     ...(row.image_path ? { imagePath: row.image_path } : {}),
     createdAt: Date.parse(row.created_at),
@@ -48,6 +49,7 @@ export interface WordDraft {
   word: string;
   reading: string;
   meaning: string;
+  sampleSentence: string;
   tags: string[];
   /** A new image to store, `null` to remove the current one, or `undefined` to leave it as is. */
   image?: Blob | null;
@@ -65,6 +67,7 @@ export async function saveWord(draft: WordDraft, id?: string): Promise<Word> {
     word: draft.word,
     reading: draft.reading,
     meaning: draft.meaning,
+    sample_sentence: draft.sampleSentence,
     tags: draft.tags,
     updated_at: now,
     ...(imagePath !== undefined ? { image_path: imagePath } : {}),
@@ -87,9 +90,9 @@ export async function saveWord(draft: WordDraft, id?: string): Promise<Word> {
 /** Words to add and words to change, from a spreadsheet. */
 export interface WordImport {
   /** In the order they should be listed: the first one counts as the newest. */
-  add: { word: string; reading: string; meaning: string; tags: string[] }[];
-  /** Words already in the bank, with their new meaning and tags. */
-  update: { previous: Word; meaning: string; tags: string[] }[];
+  add: { word: string; reading: string; meaning: string; sampleSentence: string; tags: string[] }[];
+  /** Words already in the bank, with their new meaning, sample sentence and tags. */
+  update: { previous: Word; meaning: string; sampleSentence: string; tags: string[] }[];
 }
 
 /** What an import did, so it can be undone. */
@@ -108,6 +111,7 @@ function toRow(word: Word, ownerId: string) {
     word: word.word,
     reading: word.reading,
     meaning: word.meaning,
+    sample_sentence: word.sampleSentence,
     tags: word.tags,
     image_path: word.imagePath ?? null,
     created_at: new Date(word.createdAt).toISOString(),
@@ -119,17 +123,19 @@ function toRow(word: Word, ownerId: string) {
 export async function importWords({ add, update }: WordImport): Promise<ImportReceipt> {
   const owner = await myId();
   const now = Date.now();
-  const newRows = add.map((word, i) => ({
+  const newRows = add.map(({ sampleSentence, ...word }, i) => ({
     ...word,
+    sample_sentence: sampleSentence,
     owner_id: owner,
     id: uid(),
     // A millisecond apart, so the list (newest first) keeps the spreadsheet's order.
     created_at: new Date(now - i).toISOString(),
     updated_at: new Date(now).toISOString(),
   }));
-  const changedRows = update.map(({ previous, meaning, tags }) => ({
+  const changedRows = update.map(({ previous, meaning, sampleSentence, tags }) => ({
     ...toRow(previous, owner),
     meaning,
+    sample_sentence: sampleSentence,
     tags,
     updated_at: new Date(now).toISOString(),
   }));

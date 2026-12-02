@@ -6,6 +6,8 @@ export interface Word {
   reading: string;
   /** In Vietnamese, e.g. trường học */
   meaning: string;
+  /** An optional Chinese sentence showing how the word is used; empty when not given. */
+  sampleSentence: string;
   tags: string[];
   /** Where its picture is stored (`<owner id>/<picture id>`); a word has at most one picture. */
   imagePath?: string;

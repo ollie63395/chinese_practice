@@ -10,6 +10,7 @@ export function makeWord(overrides: Partial<Word> = {}): Word {
     word: '吃',
     reading: 'chī',
     meaning: 'ăn',
+    sampleSentence: '',
     tags: [],
     createdAt: next,
     updatedAt: next,

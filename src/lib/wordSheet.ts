@@ -6,10 +6,16 @@ import { checkWord, type WordFields } from './wordRules';
 
 /** Spreadsheets of words: the columns, reading rows into words to import, and writing words out. */
 
-export type Column = 'word' | 'reading' | 'meaning' | 'tags';
+export type Column = 'word' | 'reading' | 'meaning' | 'sample' | 'tags';
 
-export const HEADERS: Record<Column, string> = { word: 'Chữ Hán', reading: 'Pinyin', meaning: 'Nghĩa', tags: 'Nhãn' };
-export const TEMPLATE_HEADERS = [HEADERS.word, HEADERS.reading, HEADERS.meaning, HEADERS.tags];
+export const HEADERS: Record<Column, string> = {
+  word: 'Chữ Hán',
+  reading: 'Pinyin',
+  meaning: 'Nghĩa',
+  sample: 'Câu ví dụ',
+  tags: 'Nhãn',
+};
+export const TEMPLATE_HEADERS = [HEADERS.word, HEADERS.reading, HEADERS.meaning, HEADERS.sample, HEADERS.tags];
 /** Only in exported files; ignored when importing. */
 export const ADDED_HEADER = 'Ngày thêm';
 export const MAX_IMPORT_ROWS = 2000;
@@ -19,10 +25,11 @@ const ALIASES: Record<Column, string[]> = {
   word: ['chu han', 'han tu', 'tu', 'tu vung', 'tu moi', 'hanzi', 'word', 'character', 'characters', 'chinese', '汉字', '词', '词语', '生词', '中文'],
   reading: ['pinyin', 'phien am', 'reading', '拼音'],
   meaning: ['nghia', 'nghia tieng viet', 'tieng viet', 'meaning', 'vietnamese', 'translation', '意思', '越南语'],
+  sample: ['cau vi du', 'vi du', 'example', 'sample', 'sample sentence', 'example sentence', 'sentence', '例句', '例', '造句'],
   tags: ['nhan', 'tags', 'tag', 'labels', 'chu de', '标签'],
 };
 
-const POSITIONAL: Record<Column, number> = { word: 0, reading: 1, meaning: 2, tags: 3 };
+const POSITIONAL: Record<Column, number> = { word: 0, reading: 1, meaning: 2, sample: 3, tags: 4 };
 
 const UTF8_DAMAGE =
   'Chữ Hán đã bị đổi thành dấu “?”, vì tệp CSV không được lưu ở dạng UTF-8. Trong Excel, hãy chọn Lưu thành → “CSV UTF-8”, hoặc dùng tệp .xlsx.';
@@ -141,10 +148,14 @@ export function previewImport(rows: readonly (readonly string[])[], bank: readon
       word: stripQuotes(cell(row, 'word')),
       reading: stripQuotes(cell(row, 'reading')),
       meaning: stripWrappingQuotes(cell(row, 'meaning')),
+      sampleSentence: stripWrappingQuotes(cell(row, 'sample')),
     });
     const value = { ...fields, tags: readTags(cell(row, 'tags'), known) };
 
-    const error = value.word.includes('?') && !hasHanzi(value.word) ? UTF8_DAMAGE : (errors.word ?? errors.reading ?? errors.meaning);
+    const error =
+      value.word.includes('?') && !hasHanzi(value.word)
+        ? UTF8_DAMAGE
+        : (errors.word ?? errors.reading ?? errors.meaning ?? errors.sampleSentence);
     if (error) return { rowNumber, value, status: 'error', error };
 
     const key = wordKey(value.word, value.reading);
@@ -163,7 +174,7 @@ export function previewImport(rows: readonly (readonly string[])[], bank: readon
 export function wordsToRows(words: readonly Word[]): string[][] {
   return [
     [...TEMPLATE_HEADERS, ADDED_HEADER],
-    ...words.map((w) => [w.word, w.reading, w.meaning, w.tags.join(', '), isoDate(w.createdAt)]),
+    ...words.map((w) => [w.word, w.reading, w.meaning, w.sampleSentence, w.tags.join(', '), isoDate(w.createdAt)]),
   ];
 }
 
@@ -180,12 +191,13 @@ export function aiPrompt(knownTags: readonly string[]): string {
     `- ${HEADERS.word}: từ viết bằng chữ Hán giản thể.`,
     `- ${HEADERS.reading}: có dấu thanh, ví dụ nǐ hǎo (không dùng số thanh điệu).`,
     `- ${HEADERS.meaning}: nghĩa tiếng Việt, ngắn gọn.`,
+    `- ${HEADERS.sample}: không bắt buộc; một câu tiếng Trung ngắn dùng từ này.`,
     `- ${HEADERS.tags}: không bắt buộc; nhiều nhãn thì cách nhau bằng dấu phẩy, ví dụ "chào hỏi, HSK 1".`,
     '- Đặt mọi ô trong dấu ngoặc kép. Mỗi từ một dòng, không lặp lại từ.',
     '',
     'Ví dụ:',
-    '"你好","nǐ hǎo","xin chào","chào hỏi"',
-    '"谢谢","xièxie","cảm ơn","chào hỏi"',
+    '"你好","nǐ hǎo","xin chào","你好，很高兴认识你。","chào hỏi"',
+    '"谢谢","xièxie","cảm ơn","谢谢你的帮助。","chào hỏi"',
     ...(tags.length ? ['', `Nếu hợp, hãy dùng lại các nhãn mình đang có: ${tags.join(', ')}.`] : []),
     '',
     'Danh sách từ (hoặc chủ đề, bài học) của mình:',

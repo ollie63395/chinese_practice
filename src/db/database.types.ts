@@ -464,6 +464,7 @@ export type Database = {
           meaning: string;
           owner_id: string;
           reading: string;
+          sample_sentence: string;
           tags: string[];
           updated_at: string;
           word: string;
@@ -476,6 +477,7 @@ export type Database = {
           meaning: string;
           owner_id?: string;
           reading: string;
+          sample_sentence?: string;
           tags?: string[];
           updated_at?: string;
           word: string;
@@ -487,6 +489,7 @@ export type Database = {
           meaning?: string;
           owner_id?: string;
           reading?: string;
+          sample_sentence?: string;
           tags?: string[];
           updated_at?: string;
           word?: string;

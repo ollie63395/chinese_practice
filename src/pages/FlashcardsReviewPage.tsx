@@ -258,6 +258,11 @@ function Flashcard({ word, front, flipped, onFlip }: FlashcardProps) {
           <p className="text-xl md:text-2xl">
             <MixedText>{word.meaning}</MixedText>
           </p>
+          {word.sampleSentence && (
+            <p lang="zh-Hans" className="font-zh text-base text-muted md:text-lg">
+              {word.sampleSentence}
+            </p>
+          )}
           <WordImage path={word.imagePath} alt="" className="max-h-36 rounded-xl object-contain" />
           {word.tags.length > 0 && (
             <div className="flex flex-wrap justify-center gap-1">
